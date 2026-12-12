@@ -152,10 +152,12 @@ class PlotView(context: Context) : View(context) {
         val first = if (zoomable) boundary(xMin, false) else 0
         val last = if (zoomable) boundary(xMax, true) else x.size
         // y range
+        val scaleFirst = if (zoomable) (first - 1).coerceAtLeast(0) else first
+        val scaleLast = if (zoomable) (last + 1).coerceAtMost(x.size) else last
         var dataMax = if (fitRange) Float.NEGATIVE_INFINITY else 0f
         var dataMin = if (fitRange) Float.POSITIVE_INFINITY else 0f
         var any = false
-        for (s in series) for (i in first until minOf(last, s.y.size)) {
+        for (s in series) for (i in scaleFirst until minOf(scaleLast, s.y.size)) {
             val v = s.y[i]
             if (!v.isFinite()) continue
             any = true
@@ -192,6 +194,8 @@ class PlotView(context: Context) : View(context) {
         }
 
         val cols = max(1, (right - left).toInt())
+        val plotClip = c.save()
+        if (zoomable) c.clipRect(left, plotTop, right, plotBottom)
         for (s in series) {
             linePaint.color = s.color
             dotPaint.color = s.color
@@ -211,24 +215,49 @@ class PlotView(context: Context) : View(context) {
                 open = true; runLen++; lastX = X; lastY = Y
             }
             val n = minOf(last, s.y.size)
+            // Keep the segments that cross the viewport edges even when both samples are off-screen.
+            if (zoomable && first > 0 && first <= s.y.size) {
+                point(x[first - 1], s.y[first - 1])
+            }
             if (n - first <= cols) {
                 for (i in first until n) point(x[i], s.y[i])
             } else {
-                // Mean per pixel column; a column with no number breaks the line.
+                // Average each continuous run within a pixel column, preserving gaps.
                 var i = first
                 for (col in 0 until cols) {
                     val xEnd = xMin + (col + 1f) / cols * (xMax - xMin)
-                    var sum = 0.0; var cnt = 0; var xs = 0.0; var m = 0
-                    while (i < n && (x[i] < xEnd || col == cols - 1)) {
-                        if (!s.y[i].isNaN()) { sum += s.y[i]; cnt++ }
-                        xs += x[i]; m++; i++
+                    var sum = 0.0
+                    var xs = 0.0
+                    var count = 0
+                    fun flush() {
+                        if (count == 0) return
+                        point((xs / count).toFloat(), (sum / count).toFloat())
+                        sum = 0.0
+                        xs = 0.0
+                        count = 0
                     }
-                    if (m > 0) point((xs / m).toFloat(), if (cnt > 0) (sum / cnt).toFloat() else Float.NaN)
+                    while (i < n && (x[i] < xEnd || col == cols - 1)) {
+                        val value = s.y[i]
+                        if (value.isFinite()) {
+                            sum += value
+                            xs += x[i]
+                            count++
+                        } else {
+                            flush()
+                            point(x[i], Float.NaN)
+                        }
+                        i++
+                    }
+                    flush()
                 }
+            }
+            if (zoomable && last < minOf(x.size, s.y.size)) {
+                point(x[last], s.y[last])
             }
             point(0f, Float.NaN)
             c.drawPath(path, linePaint)
         }
+        c.restoreToCount(plotClip)
     }
 
     private fun fmt(v: Float, step: Float) =
