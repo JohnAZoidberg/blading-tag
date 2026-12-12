@@ -27,3 +27,6 @@ __pycache__/
 # recorded sessions
 *.session
 /sessions/
+
+# Pictures
+/pictures/
