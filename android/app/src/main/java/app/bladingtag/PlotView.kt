@@ -27,7 +27,13 @@ import kotlin.math.pow
  */
 class PlotView(context: Context) : View(context) {
 
-    class Series(val label: String, val color: Int, val y: FloatArray)
+    class Series(
+        val label: String,
+        val color: Int,
+        val y: FloatArray,
+        val times: FloatArray? = null,
+        val range: ClosedFloatingPointRange<Float>? = null,
+    )
 
     var title = ""
     /** Legend shown when there are two or more series. */
@@ -45,12 +51,21 @@ class PlotView(context: Context) : View(context) {
     var emptyText = "waiting…"
 
     var zoomable = false
+    /** Overlay series each use their own labelled range. */
+    var independentScales = false
+
+    private class Axis(val color: Int, val labels: List<String>, val width: Float)
+    private var leftAxes = emptyList<Axis>()
+    private var rightAxes = emptyList<Axis>()
+    private fun gutter(axes: List<Axis>) = axes.sumOf { it.width.toDouble() }.toFloat() + 2 * density
+    private fun plotLeft() = if (independentScales) gutter(leftAxes) else textPaint.measureText("0000")
+    private fun plotRight() = width - if (independentScales) gutter(rightAxes) else 2 * density
     private var fullMin = 0f
     private var fullMax = 1f
     private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            val left = textPaint.measureText("0000")
-            val fraction = ((detector.focusX - left) / (width - left).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val left = plotLeft()
+            val fraction = ((detector.focusX - left) / (plotRight() - left).coerceAtLeast(1f)).coerceIn(0f, 1f)
             val span = xMax - xMin
             val next = (span / detector.scaleFactor).coerceIn(minOf(1f, fullMax - fullMin), fullMax - fullMin)
             viewport(xMin + fraction * (span - next), next)
@@ -67,7 +82,7 @@ class PlotView(context: Context) : View(context) {
             if (xMax - xMin >= fullMax - fullMin) return false
             panning = true
             parent.requestDisallowInterceptTouchEvent(true)
-            viewport(xMin + dx * (xMax - xMin) / width.coerceAtLeast(1), xMax - xMin)
+            viewport(xMin + dx * (xMax - xMin) / (plotRight() - plotLeft()).coerceAtLeast(1f), xMax - xMin)
             return true
         }
     })
@@ -87,7 +102,7 @@ class PlotView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun boundary(value: Float, includeEqual: Boolean): Int {
+    private fun boundary(x: FloatArray, value: Float, includeEqual: Boolean): Int {
         var lo = 0
         var hi = x.size
         while (lo < hi) {
@@ -119,6 +134,17 @@ class PlotView(context: Context) : View(context) {
     fun set(x: FloatArray, series: List<Series>, xMin: Float, xMax: Float) {
         this.x = x
         this.series = series
+        if (independentScales) {
+            val axes = series.mapNotNull { line ->
+                val range = line.range ?: return@mapNotNull null
+                val labels = listOf(range.start, (range.start + range.endInclusive) / 2, range.endInclusive)
+                    .map { fmt(it, if (it == floor(it)) 1f else 0.5f) }
+                Axis(line.color, labels, labels.maxOf { textPaint.measureText(it) } + 8 * density)
+            }
+            val leftCount = (axes.size + 1) / 2
+            leftAxes = axes.take(leftCount)
+            rightAxes = axes.drop(leftCount)
+        }
         val end = if (xMax > xMin) xMax else xMin + 1
         if (!zoomable || xMin != fullMin || end != fullMax || this.xMax <= this.xMin) {
             this.xMin = xMin
@@ -131,17 +157,17 @@ class PlotView(context: Context) : View(context) {
 
     override fun onDraw(c: Canvas) {
         val lineH = textPaint.fontSpacing
-        val left = textPaint.measureText("0000")
+        val left = plotLeft()
         val plotTop = lineH * 2.2f
         val plotBottom = height - lineH * 1.2f
-        val right = width - 2 * density
+        val right = plotRight()
 
         // Title and legend
         var tx = 0f
         textPaint.textAlign = Paint.Align.LEFT
         c.drawText(title, tx, lineH, textPaint)
         tx += textPaint.measureText(title) + 12 * density
-        if (series.size > 1) for (s in series) {
+        if (!independentScales && series.size > 1) for (s in series) {
             linePaint.color = s.color
             c.drawLine(tx, lineH * 0.65f, tx + 12 * density, lineH * 0.65f, linePaint)
             tx += 16 * density
@@ -149,28 +175,32 @@ class PlotView(context: Context) : View(context) {
             tx += textPaint.measureText(s.label) + 12 * density
         }
 
-        val first = if (zoomable) boundary(xMin, false) else 0
-        val last = if (zoomable) boundary(xMax, true) else x.size
-        // y range
-        val scaleFirst = if (zoomable) (first - 1).coerceAtLeast(0) else first
-        val scaleLast = if (zoomable) (last + 1).coerceAtMost(x.size) else last
-        var dataMax = if (fitRange) Float.NEGATIVE_INFINITY else 0f
-        var dataMin = if (fitRange) Float.POSITIVE_INFINITY else 0f
-        var any = false
-        for (s in series) for (i in scaleFirst until minOf(scaleLast, s.y.size)) {
-            val v = s.y[i]
-            if (!v.isFinite()) continue
-            any = true
-            if (v > dataMax) dataMax = v
-            if (v < dataMin) dataMin = v
+        // Shared axes follow the visible data. An overlay uses the session range of each series.
+        var yLo = 0f
+        var yHi = 1f
+        var step = 0.5f
+        var any = series.isNotEmpty()
+        if (!independentScales) {
+            val first = if (zoomable) (boundary(x, xMin, false) - 1).coerceAtLeast(0) else 0
+            val last = if (zoomable) (boundary(x, xMax, true) + 1).coerceAtMost(x.size) else x.size
+            var dataMax = if (fitRange) Float.NEGATIVE_INFINITY else 0f
+            var dataMin = if (fitRange) Float.POSITIVE_INFINITY else 0f
+            any = false
+            for (s in series) for (i in first until minOf(last, s.y.size)) {
+                val v = s.y[i]
+                if (!v.isFinite()) continue
+                any = true
+                if (v > dataMax) dataMax = v
+                if (v < dataMin) dataMin = v
+            }
+            val need = max(minSpan, if (fromZero) dataMax else max(dataMax, -dataMin))
+            if (top.isNaN() || need > top || need < 0.4f * top) top = niceCeil(need)
+            val fitted = fitRange && any
+            step = niceCeil(if (fitted) max(minSpan, dataMax - dataMin) / 3
+                else (if (fromZero) top else 2 * top) / 3)
+            yLo = if (fitted) floor(dataMin / step) * step else if (fromZero) 0f else -top
+            yHi = if (fitted) max(yLo + 3 * step, ceil(dataMax / step) * step) else top
         }
-        val need = max(minSpan, if (fromZero) dataMax else max(dataMax, -dataMin))
-        if (top.isNaN() || need > top || need < 0.4f * top) top = niceCeil(need)
-        val fitted = fitRange && any
-        val step = niceCeil(if (fitted) max(minSpan, dataMax - dataMin) / 3
-            else (if (fromZero) top else 2 * top) / 3)
-        val yLo = if (fitted) floor(dataMin / step) * step else if (fromZero) 0f else -top
-        val yHi = if (fitted) max(yLo + 3 * step, ceil(dataMax / step) * step) else top
         fun py(v: Float) = plotBottom - (v - yLo) / (yHi - yLo) * (plotBottom - plotTop)
         fun px(v: Float) = left + (v - xMin) / (xMax - xMin) * (right - left)
 
@@ -179,8 +209,24 @@ class PlotView(context: Context) : View(context) {
         while (g <= yHi + step * 1e-3f) {
             val y = py(g)
             c.drawLine(left, y, right, y, gridPaint)
-            c.drawText(fmt(g, step), left - 4 * density, y + lineH * 0.3f, textPaint)
+            if (!independentScales) c.drawText(fmt(g, step), left - 4 * density, y + lineH * 0.3f, textPaint)
             g += step
+        }
+        if (independentScales) {
+            fun drawAxes(axes: List<Axis>, start: Float) {
+                var column = start
+                textPaint.textAlign = Paint.Align.CENTER
+                for (axis in axes) {
+                    textPaint.color = axis.color
+                    for ((i, label) in axis.labels.withIndex()) {
+                        c.drawText(label, column + axis.width / 2, py(i / 2f) + lineH * 0.3f, textPaint)
+                    }
+                    column += axis.width
+                }
+                textPaint.color = ink
+            }
+            drawAxes(leftAxes, 0f)
+            drawAxes(rightAxes, right + 2 * density)
         }
         textPaint.textAlign = Paint.Align.LEFT
         c.drawText(xLabel(xMin), left, height - lineH * 0.2f, textPaint)
@@ -197,6 +243,10 @@ class PlotView(context: Context) : View(context) {
         val plotClip = c.save()
         if (zoomable) c.clipRect(left, plotTop, right, plotBottom)
         for (s in series) {
+            val times = s.times ?: x
+            val first = if (zoomable) boundary(times, xMin, false) else 0
+            val last = if (zoomable) boundary(times, xMax, true) else times.size
+            val range = s.range
             linePaint.color = s.color
             dotPaint.color = s.color
             path.reset()
@@ -205,22 +255,24 @@ class PlotView(context: Context) : View(context) {
             var lastX = 0f
             var lastY = 0f
             fun point(xx: Float, v: Float) {
-                if (v.isNaN()) {
+                if (!v.isFinite()) {
                     if (runLen == 1) c.drawCircle(lastX, lastY, 2 * density, dotPaint)
                     open = false; runLen = 0
                     return
                 }
-                val X = px(xx); val Y = py(v.coerceIn(yLo, yHi))
+                val scaled = if (range == null) v else (v - range.start) / (range.endInclusive - range.start)
+                val X = px(xx)
+                val Y = py(scaled.coerceIn(yLo, yHi))
                 if (open) path.lineTo(X, Y) else path.moveTo(X, Y)
                 open = true; runLen++; lastX = X; lastY = Y
             }
             val n = minOf(last, s.y.size)
             // Keep the segments that cross the viewport edges even when both samples are off-screen.
             if (zoomable && first > 0 && first <= s.y.size) {
-                point(x[first - 1], s.y[first - 1])
+                point(times[first - 1], s.y[first - 1])
             }
             if (n - first <= cols) {
-                for (i in first until n) point(x[i], s.y[i])
+                for (i in first until n) point(times[i], s.y[i])
             } else {
                 // Average each continuous run within a pixel column, preserving gaps.
                 var i = first
@@ -236,23 +288,23 @@ class PlotView(context: Context) : View(context) {
                         xs = 0.0
                         count = 0
                     }
-                    while (i < n && (x[i] < xEnd || col == cols - 1)) {
+                    while (i < n && (times[i] < xEnd || col == cols - 1)) {
                         val value = s.y[i]
                         if (value.isFinite()) {
                             sum += value
-                            xs += x[i]
+                            xs += times[i]
                             count++
                         } else {
                             flush()
-                            point(x[i], Float.NaN)
+                            point(times[i], Float.NaN)
                         }
                         i++
                     }
                     flush()
                 }
             }
-            if (zoomable && last < minOf(x.size, s.y.size)) {
-                point(x[last], s.y[last])
+            if (zoomable && last < minOf(times.size, s.y.size)) {
+                point(times[last], s.y[last])
             }
             point(0f, Float.NaN)
             c.drawPath(path, linePaint)
