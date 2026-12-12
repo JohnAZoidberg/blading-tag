@@ -468,6 +468,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        livePanel.clearRouteMap()
         io.shutdown()
         super.onDestroy()
     }
@@ -504,7 +505,10 @@ class MainActivity : Activity() {
         appTitle.visibility = navigationTabs.visibility
         homeScroll.visibility = if (rec == null && !showingSessions) View.VISIBLE else View.GONE
         recordingPages.visibility = if (rec != null) View.VISIBLE else View.GONE
-        if (rec == null) recordingPages.displayedChild = 0
+        if (rec == null) {
+            recordingPages.displayedChild = 0
+            livePanel.clearRouteMap()
+        }
         // A recording just ended, or was split: a session was saved.
         if (shownRecording != null && rec !== shownRecording) refreshSessions()
         shownRecording = rec

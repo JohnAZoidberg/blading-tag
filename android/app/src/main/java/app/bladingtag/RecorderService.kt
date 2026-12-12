@@ -71,6 +71,7 @@ class RecorderService : Service(), TagLink.Listener {
         @Volatile var distanceM = 0.0
         /** Push rate and speed once a second (main thread). */
         val trend = Trend()
+        internal val route = ArrayList<RecordedSession.Point>() // Main thread
     }
 
     /** What a recording is of: session.json "activity" and "gear". */
@@ -299,6 +300,9 @@ class RecorderService : Service(), TagLink.Listener {
                 if (dt > 0 && loc.hasSpeed() && prev.hasSpeed()) rec.distanceM += (loc.speed + prev.speed) / 2 * dt
             }
             rec.lastFix = loc
+            if (rec.gps != null && loc.latitude in -90.0..90.0 && loc.longitude in -180.0..180.0) {
+                rec.route.add(RecordedSession.Point(loc.latitude, loc.longitude))
+            }
             if (loc.hasSpeed()) rec.trend.observeSpeed(loc.speed * 3.6f)
             if (loc.hasAltitude()) rec.trend.elevation.observe(loc.altitude.toFloat())
             rec.gps?.append(GpsLog.Fix(

@@ -18,6 +18,7 @@
 </script>
 <script>
     const points = {{route}};
+    const live = {{live}};
     const map = L.map('map', { maxZoom: 19 });
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -28,11 +29,18 @@
 
     const path = L.polyline(points, { color: '#1855c9', weight: 5 }).addTo(map);
     function endpoint(point, color, label) {
-        L.circleMarker(point, { color: '#fff', weight: 2, radius: 7, fillColor: color, fillOpacity: 1 })
+        return L.circleMarker(point, { color: '#fff', weight: 2, radius: 7, fillColor: color, fillOpacity: 1 })
             .bindTooltip(label).addTo(map);
     }
     endpoint(points[0], '#11855b', 'Start');
-    if (points.length > 1) endpoint(points[points.length - 1], '#bc4825', 'Finish');
+    const last = points[points.length - 1];
+    const current = live ? endpoint(last, '#bc4825', 'Latest GPS fix') : null;
+    if (!live && points.length > 1) endpoint(last, '#bc4825', 'Finish');
+
+    function appendRoute(fixes) {
+        for (const fix of fixes) path.addLatLng(fix);
+        current.setLatLng(fixes[fixes.length - 1]);
+    }
     map.fitBounds(path.getBounds(), { padding: [20, 20], maxZoom: 17 });
 
     tiles.once('tileload', () => console.info('blading-map-tile-loaded'));
