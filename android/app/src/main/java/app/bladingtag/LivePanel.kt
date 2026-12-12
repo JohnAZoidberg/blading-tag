@@ -40,6 +40,36 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
         title = "Heart rate, bpm"; minSpan = 100f; emptyText = "waiting for heart rate…"
         xLabel = ::clock
     }
+    private var mapRecording: RecorderService.Recording? = null
+    private var routeMap: SessionStreetMap? = null
+    private var routeSize = 0
+
+    fun clearRouteMap() {
+        routeMap?.let {
+            it.close()
+            removeView(it)
+        }
+        routeMap = null
+        mapRecording = null
+        routeSize = 0
+    }
+
+    private fun updateRouteMap(rec: RecorderService.Recording) {
+        if (mapRecording !== rec) clearRouteMap()
+        if (rec.route.size == routeSize) return
+        routeSize = rec.route.size
+        val map = routeMap
+        if (map != null) {
+            map.updateRoute()
+        } else {
+            mapRecording = rec
+            routeMap = SessionStreetMap(context, rec.route, live = true).also {
+                addView(it, 1, LayoutParams(LayoutParams.MATCH_PARENT, dp(240)).apply { topMargin = dp(8) })
+                it.load()
+            }
+        }
+    }
+
     private val scopeBox = LinearLayout(context).apply { orientation = VERTICAL }
     private var scopeLinks: List<TagLink> = emptyList()
     private val scopes = ArrayList<PlotView>()
@@ -57,7 +87,9 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
 
     fun update(rec: RecorderService.Recording, detailsVisible: Boolean) {
         summary?.update(rec)
+        if (mapRecording != null && mapRecording !== rec) clearRouteMap()
         if (!detailsVisible) return
+        updateRouteMap(rec)
 
         val hasGps = rec.gps != null
         val hasHrm = rec.heartRateLink != null

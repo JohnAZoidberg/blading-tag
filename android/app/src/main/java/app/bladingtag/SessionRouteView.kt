@@ -19,13 +19,20 @@ internal class SessionRouteView(context: Context, route: List<RecordedSession.Po
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val metresPerDegree = 111_195.0
-    private val longitudeScale = metresPerDegree * cos(route.map { it.lat }.average() * PI / 180)
-    private val x = DoubleArray(route.size)
-    private val y = DoubleArray(route.size)
+    private var x = DoubleArray(0)
+    private var y = DoubleArray(0)
     private var pixelsPerMetre = 1.0
     private var scaleMetres = 1.0
 
     init {
+        contentDescription = "GPS route, north up"
+        setRoute(route)
+    }
+
+    fun setRoute(route: List<RecordedSession.Point>) {
+        val longitudeScale = metresPerDegree * cos(route.map { it.lat }.average() * PI / 180)
+        x = DoubleArray(route.size)
+        y = DoubleArray(route.size)
         for (i in route.indices) {
             if (i > 0) {
                 val change = route[i].lon - route[i - 1].lon
@@ -33,7 +40,8 @@ internal class SessionRouteView(context: Context, route: List<RecordedSession.Po
             }
             y[i] = (route[i].lat - route[0].lat) * metresPerDegree
         }
-        contentDescription = "Recorded GPS route, north up"
+        if (width > 0 && height > 0) fitRoute(width, height)
+        invalidate()
     }
 
     private var startX = 0f
@@ -42,6 +50,10 @@ internal class SessionRouteView(context: Context, route: List<RecordedSession.Po
     private var endY = 0f
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        fitRoute(w, h)
+    }
+
+    private fun fitRoute(w: Int, h: Int) {
         val padding = 32 * density
         val minX = x.min()
         val maxX = x.max()

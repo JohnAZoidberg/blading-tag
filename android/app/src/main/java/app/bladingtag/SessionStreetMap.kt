@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.view.Gravity
+import android.view.MotionEvent
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -17,6 +18,7 @@ import android.widget.TextView
 internal class SessionStreetMap(
     context: Context,
     private val route: List<RecordedSession.Point>,
+    private val live: Boolean = false,
 ) : FrameLayout(context) {
     private val fallback = SessionRouteView(context, route)
     private val status = TextView(context).apply {
@@ -25,6 +27,27 @@ internal class SessionStreetMap(
         setPadding(padding, padding, padding, padding)
     }
     private var web: WebView? = null
+    private var pageReady = false
+    private var sent = 0
+    private var longitude = 0.0
+
+    private fun nextPoints(): String = (sent until route.size).joinToString(",", "[", "]") { i ->
+        val point = route[i]
+        longitude = if (i == 0) point.lon else
+            longitude + (point.lon - route[i - 1].lon + 540) % 360 - 180
+        "[${point.lat},$longitude]"
+    }.also { sent = route.size }
+
+    fun updateRoute() {
+        if (fallback.visibility == VISIBLE) fallback.setRoute(route)
+        updateStreetRoute()
+    }
+
+    private fun updateStreetRoute() {
+        if (pageReady && sent < route.size) {
+            web?.evaluateJavascript("appendRoute(${nextPoints()})", null)
+        }
+    }
 
     init {
         addView(fallback, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -36,23 +59,33 @@ internal class SessionStreetMap(
         if (web != null) return
         val assets = context.assets
         fun asset(name: String) = assets.open("session-map/$name").bufferedReader().use { it.readText() }
-        var lon = route.first().lon
-        val points = route.mapIndexed { i, point ->
-            if (i > 0) lon += (point.lon - route[i - 1].lon + 540) % 360 - 180
-            "[${point.lat},$lon]"
-        }.joinToString(",", "[", "]")
+        sent = 0
+        val points = nextPoints()
         val html = asset("map.html")
             .replace("{{leaflet-css}}", asset("leaflet.css"))
             .replace("{{leaflet-js}}", asset("leaflet.js"))
             .replace("{{route}}", points)
+            .replace("{{live}}", live.toString())
         val map = WebView(context).apply {
             visibility = INVISIBLE
-            contentDescription = "Street map of the recorded GPS route"
+            contentDescription = if (live) "Street map of the live GPS route" else "Street map of the recorded GPS route"
+            if (live) setOnTouchListener { view, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                }
+                false
+            }
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.userAgentString = "BladingTag/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE}; $SITE)"
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (web !== view) return
+                    pageReady = true
+                    updateStreetRoute()
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (request.isForMainFrame && request.url.toString() == ATTRIBUTION) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
@@ -84,6 +117,7 @@ internal class SessionStreetMap(
             it.destroy()
         }
         web = null
+        pageReady = false
     }
 
     companion object {

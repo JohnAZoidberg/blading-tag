@@ -17,6 +17,7 @@ class RecordingPages(context: Context, summary: View, details: View) : ViewFlipp
     private var startX = 0f
     private var startY = 0f
     private var gesture = Direction.UNDECIDED
+    private var childHandlesGesture = false
 
     private enum class Direction { UNDECIDED, HORIZONTAL, VERTICAL }
 
@@ -30,7 +31,14 @@ class RecordingPages(context: Context, summary: View, details: View) : ViewFlipp
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+        childHandlesGesture = disallowIntercept
+        super.requestDisallowInterceptTouchEvent(disallowIntercept)
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) childHandlesGesture = false
+        if (childHandlesGesture) return super.dispatchTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 startX = event.x

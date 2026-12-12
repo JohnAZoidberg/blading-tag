@@ -93,6 +93,13 @@ found READY after a reconnect (for example it rebooted, or was gone for more
 than 5 minutes), the app starts it again rather than lose the rest of a long
 skate. The new `session_id` is visible in the logged Status records.
 
+### Live route map
+
+While recording with GPS enabled, swipe left from the live summary to see the
+route in the recording details after the first GPS fix. The map adds fixes as
+they arrive. Pan or zoom on the map, and swipe outside it to return to the
+summary. If street tiles are unavailable, the app shows an offline route plot.
+
 ### Live push rate
 
 Push rate is computed on the phone once a second, with the same method as
