@@ -10,7 +10,8 @@
 #   make screenshot   grab the phone's screen into /tmp, print the path
 #   make log          follow the app's crashes/ANRs/log lines
 #   make crash        show the most recent crash/ANR
-#   make pair CODE=123456   one-time wireless-debugging pairing
+#   make pair         one-time wireless-debugging pairing (QR code;
+#                     or CODE=123456 from the pairing-code dialog)
 #   make connect      attach to the phone over Wi-Fi (after pairing once)
 #   make devices      list attached phones
 #
@@ -87,8 +88,10 @@ crash:
 	$(ADB_S) logcat -d | grep -A3 "ANR in $(APP)" | tail -20 || true
 
 # Wireless debugging. Pairing is one-time per machine: enable Developer
-# options > Wireless debugging > "Pair device with pairing code" on the
-# phone, then `make pair CODE=<the 6 digits>`. From then on `make connect`
+# options > Wireless debugging on the phone, run `make pair` and scan the
+# QR code it prints with "Pair device with QR code" (needs qrencode). Or
+# use "Pair device with pairing code" and `make pair CODE=<the 6 digits>`.
+# From then on `make connect`
 # suffices whenever phone and machine share a network - the ports are
 # discovered over mDNS, so they may change between sessions without mattering.
 connect:
@@ -100,10 +103,13 @@ connect:
 	$(ADB) connect $$port
 
 pair:
-	@test -n "$(CODE)" || { echo "usage: make pair CODE=123456 (from the phone's pairing dialog)"; exit 1; }
+ifeq ($(CODE),)
+	@./pair-qr.sh $(ADB)
+else
 	@port=$$($(ADB) mdns services | awk '/_adb-tls-pairing/ {print $$NF}' | head -1); \
 	test -n "$$port" || { echo "no pairing service found - is the pairing dialog open on the phone?"; exit 1; }; \
 	$(ADB) pair $$port $(CODE)
+endif
 
 devices:
 	$(ADB) devices -l
