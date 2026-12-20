@@ -141,9 +141,14 @@ Gradle downloads a compiler toolchain if needed.
 ```sh
 make test     # unit tests: PROTOCOL.md hex vectors, .bin/.json writers
 make flash    # build, install and launch on the phone
+make install  # install the existing debug APK
 make pull     # copy sessions from the phone to ../sessions/
 make help     # everything else: log, crash, screenshot, wireless pairing
 ```
+
+When ADB sees multiple devices, `make install` lists them and prints a command
+for each available target. Use the same serial with `make flash SERIAL=...`
+to build, install and launch on that device.
 
 Sessions are stored in `Android/data/app.bladingtag/files/sessions/` on the
 phone, which `make pull` reads over adb. It copies new sessions, and the

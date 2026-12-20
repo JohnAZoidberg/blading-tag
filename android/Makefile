@@ -45,6 +45,20 @@ test:
 flash: build install run
 
 install:
+ifeq ($(strip $(SERIAL)$(ANDROID_SERIAL)),)
+	@devices=$$($(ADB) devices -l) || exit 1; \
+	printf '%s\n' "$$devices" | awk -v dir="$(CURDIR)" '\
+	  NR > 1 && NF { rows[++n] = $$0; if ($$2 == "device") ready[n] = $$1 } \
+	  END { \
+	    if (n <= 1) exit 0; \
+	    print "Multiple ADB devices detected. Select one with SERIAL:"; \
+	    for (i = 1; i <= n; i++) { \
+	      print rows[i]; \
+	      if (i in ready) printf "  make -C \"%s\" install SERIAL=%s\n", dir, ready[i]; \
+	    } \
+	    exit 1; \
+	  }' >&2
+endif
 	$(ADB_S) install -r $(APK)
 
 run:
