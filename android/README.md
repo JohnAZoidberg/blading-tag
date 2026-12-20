@@ -243,3 +243,28 @@ and `adb reverse tcp:8787 tcp:8787`. Use `http://127.0.0.1:8787` in
 the emulator with the test key. Inject simulated positions with e.g.
 `adb emu geo fix 121.001 25.001 45`. Open the link on the host browser.
 Loopback links only work locally. Release builds require HTTPS.
+
+## Publishing an APK
+
+Pushing any new tag to GitHub runs the release unit tests, builds and signs
+`blading-tag.apk`, then publishes it on a GitHub Release with generated notes.
+The tag names the release. The app version still comes from `app/build.gradle.kts`.
+
+Before the first tag, configure two repository Actions secrets. Use a
+single-key PKCS12 keystore with the same password for the key and store.
+Keep a secure backup of both so future APKs can update existing installs.
+If you already distribute signed builds, reuse the original signing key.
+
+To create a new key and set the secrets from the repository with GitHub CLI
+(on Linux), run the following. Enter the same password at both prompts.
+
+```bash
+keytool -genkeypair -storetype PKCS12 -keystore ~/blading-tag.p12 \
+  -alias blading-tag -keyalg RSA -keysize 3072 -validity 10000
+base64 -w0 ~/blading-tag.p12 | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD
+```
+
+Only allow trusted contributors to push tags or modify release workflows.
+For example, after pushing the workflow, run `git tag v0.1.0` and
+`git push <remote> v0.1.0` to publish that version.
