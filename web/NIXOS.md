@@ -53,7 +53,7 @@ services.nginx.virtualHosts."live.example.org" = {
     extraConfig = ''
       access_log off;
       limit_req zone=blading burst=20 nodelay;
-      client_max_body_size 1k;
+      client_max_body_size 512k;
       proxy_buffering off;
       proxy_cache off;
     '';
@@ -106,3 +106,13 @@ The service retains the latest 7,200 points per share (10 hours at five
 second intervals), supports 16 simultaneous shares and expires idle
 shares after 120 seconds. The viewer fetches the full route every five
 seconds, so long sessions can consume substantial bandwidth.
+
+For a saved route, POST a JSON array containing 1–7,200 objects with
+only lat and lon, using the same creation key. This immutable share
+expires one hour after creation. Both kinds support HEAD /share with the
+owner token to check availability without transferring route data.
+Live PUT also accepts cadence with a matching unit (rpm, pushes/min,
+steps/min or cycles/min). GET returns points, age in seconds and saved.
+
+Run `python3 -m unittest` from web/ with aiohttp installed. For Android
+testing see [the app instructions](../android/README.md#temporary-route-links).

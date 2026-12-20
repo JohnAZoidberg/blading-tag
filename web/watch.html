@@ -1,53 +1,107 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Blading Tag · Live route</title>
+<title>Blading Tag · Shared route</title>
+<link rel="stylesheet" href="/leaflet/leaflet.css">
+<script src="/leaflet/leaflet.js"></script>
 <style>
-body{background:#102327;color:#eefaf6;font:18px system-ui;margin:5vh auto;width:min(90%,650px)}
-h1{font-size:1.4rem} #status{color:#71ecca}
-canvas{width:100%;background-color:#193338;background-image:linear-gradient(#26454a 1px,transparent 1px),linear-gradient(90deg,#26454a 1px,transparent 1px);background-size:32px 32px;border-radius:14px}
+*{box-sizing:border-box}
+body{background:#102327;color:#eefaf6;font:16px system-ui;margin:4vh auto;width:min(92%,850px)}
+header,nav,#stats{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,nav{justify-content:space-between;margin:14px 0}
+h1{font-size:1.25rem;margin:0}
+#status{color:#71ecca}
+#map{height:clamp(260px,52vh,620px);border-radius:16px;background-color:#193338;background-image:linear-gradient(#26454a 1px,transparent 1px),linear-gradient(90deg,#26454a 1px,transparent 1px);background-size:36px 36px}
+button,#stats div{border-radius:12px;background:#1d383e;color:inherit;padding:12px 16px}
+button{font:inherit;border:1px solid #527477;cursor:pointer}
+button:hover{background:#315256}
+#stats div{flex:1 0 140px;color:#b4d2d1;font-size:.85rem}
+strong{display:block;color:white;font-size:1.4rem;font-variant-numeric:tabular-nums}
+small{color:#b4d2d1}
+[hidden]{display:none!important}
 </style>
-<h1>Blading Tag · Live route</h1>
-<p id="status">Connecting…</p>
-<canvas width="900" height="640"></canvas>
-<p id="data"></p>
+<header><h1>Blading Tag</h1><span id="status" role="status">Connecting…</span></header>
+<main hidden>
+  <div id="map" aria-label="Shared GPS route"></div>
+  <nav>
+    <button id="fit">Fit route</button>
+    <button id="tiles">Show streets</button>
+    <small>Street tiles share your IP and viewed area with OpenStreetMap.</small>
+  </nav>
+  <div id="stats"></div>
+</main>
 <script>
 const token = location.hash.slice(1)
 history.replaceState(null, '', location.pathname)
-const ctx = document.querySelector('canvas').getContext('2d')
 const statusLine = document.querySelector('#status')
-const data = document.querySelector('#data')
+const main = document.querySelector('main')
+const stats = document.querySelector('#stats')
+const map = L.map('map', {maxZoom:19, attributionControl:false})
+const route = L.polyline([], {color:'#13d4af',weight:5}).addTo(map)
+const marker = L.circleMarker([0,0], {radius:7,color:'#fff',fillColor:'#046d66',fillOpacity:1})
+const streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom:19,referrerPolicy:'origin',
+  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+})
+const attribution = L.control.attribution({prefix:false}).addTo(map)
+const tiles = document.querySelector('#tiles')
+let follow = true
+map.on('dragstart', () => follow = false)
+map.on('zoomstart', () => follow = false)
+function fit() {
+  map.fitBounds(route.getBounds(), {padding:[32,32], maxZoom:16,animate:false})
+  follow = true
+}
+document.querySelector('#fit').onclick = fit
+tiles.onclick = () => {
+  if (map.hasLayer(streets)) streets.remove()
+  else streets.addTo(map)
+  tiles.textContent = map.hasLayer(streets) ? 'Hide streets' : 'Show streets'
+}
 
-function draw(points) {
-  ctx.clearRect(0,0,900,640)
-  data.textContent = ''
-  if (!points.length) return
+function clear() {
+  main.hidden = true
+  streets.remove()
+  tiles.textContent = 'Show streets'
+  marker.remove()
+  route.setLatLngs([])
+  stats.replaceChildren()
+  follow = true
+}
+
+function metric(label,value) {
+  const card = document.createElement('div')
+  const number = document.createElement('strong')
+  number.textContent = value
+  card.append(label,number)
+  stats.append(card)
+}
+
+function draw({points,age,saved}) {
+  if (!points.length) {
+    clear()
+    statusLine.textContent = 'Waiting for location…'
+    return
+  }
+  statusLine.textContent = saved ? 'Saved route' :
+    (age > 15 ? 'Stale' : 'Live') + ' · Updated '+Math.floor(age)+'s ago'
+  main.hidden = false
+  map.invalidateSize({pan:false})
+  const path = points.map(p => L.latLng(p.lat,p.lon))
+  route.setLatLngs(path)
+  if (follow) fit()
+  marker.setLatLng(path.at(-1)).addTo(map)
   const last = points.at(-1)
-  const xs = points.map(p => p.lon * Math.cos(last.lat * Math.PI / 180))
-  const ys = points.map(p => -p.lat)
-  const left = Math.min(...xs), right = Math.max(...xs)
-  const top = Math.min(...ys), bottom = Math.max(...ys)
-  const scale = Math.min(820/(right-left),560/(bottom-top),1e6)
-  ctx.beginPath()
-  let x,y
-  points.forEach((p,i) => {
-    x = 450 + (xs[i] - (left+right)/2)*scale
-    y = 320 + (ys[i] - (top+bottom)/2)*scale
-    ctx.lineTo(x,y)
-  })
-  ctx.strokeStyle = '#71ecca'
-  ctx.lineWidth = 6
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.arc(x,y,12,0,2*Math.PI)
-  ctx.fillStyle = 'white'
-  ctx.fill()
-  const metrics = [last.lat.toFixed(5)+', '+last.lon.toFixed(5)]
-  if ('speed' in last) metrics.push((last.speed*3.6).toFixed(1)+' km/h')
-  if ('altitude' in last) metrics.push(last.altitude+' m elevation')
-  if ('bpm' in last) metrics.push(last.bpm+' bpm')
-  if ('pushRate' in last) metrics.push(last.pushRate+' pushes/min')
-  data.textContent = metrics.join(' · ')
+  let metres = 0
+  for (let i=1; i<path.length; i++) metres += path[i-1].distanceTo(path[i])
+  stats.replaceChildren()
+  metric('Route distance', (metres/1000).toFixed(2)+' km')
+  if ('speed' in last) metric('Speed',(last.speed*3.6).toFixed(1)+' km/h')
+  if ('altitude' in last) metric('Altitude',Math.round(last.altitude)+' m')
+  if ('bpm' in last) metric('Heart rate',last.bpm+' bpm')
+  if ('cadence' in last) metric('Cadence',Math.round(last.cadence)+' '+last.unit)
+  if ('pushRate' in last) metric('Push rate',Math.round(last.pushRate)+' pushes/min')
+  metric(saved ? 'End point' : 'Location',last.lat.toFixed(5)+', '+last.lon.toFixed(5))
 }
 
 async function poll() {
@@ -56,18 +110,12 @@ async function poll() {
       headers:{Authorization:'Bearer '+token}, signal:AbortSignal.timeout(8000)
     })
     if (!response.ok) {
-      draw([])
+      clear()
       statusLine.textContent = 'Share unavailable'
       if ([401,404].includes(response.status)) return
-    } else {
-      const {points,age} = await response.json()
-      draw(points)
-      statusLine.textContent = points.length ?
-        (age > 15 ? 'Stale' : 'Live') + ' · Updated '+Math.floor(age)+'s ago' :
-        'Waiting for location…'
-    }
+    } else draw(await response.json())
   } catch {
-    draw([])
+    clear()
     statusLine.textContent = 'Disconnected · Retrying…'
   }
   setTimeout(poll,5000)

@@ -1,6 +1,7 @@
 # Temporary session sharing
 
-Prototype server and grid viewer. See [NixOS setup](NIXOS.md). Android integration, street maps and saved sessions remain planned.
+See [NixOS setup](NIXOS.md) and [Android controls](../android/README.md#temporary-route-links).
+The Android app allows one link at a time so stopping always has a single target.
 
 A skater can invite friends to follow one outing in a browser without
 creating accounts. The phone remains the source of the recording. Friends
@@ -10,8 +11,7 @@ public directory, permanent archive or automatic sharing of the next ride.
 ## What leaves the phone
 
 Sharing starts off for each session, including tag button starts. Show the
-selected fields before creating a link. Start with position, speed, altitude
-and elapsed time. Offer separate opt-ins for heart rate (bpm) and derived
+selected fields before creating a link. Start with position, speed and altitude. Offer separate opt-ins for heart rate (bpm) and derived
 tag metrics such as push rate when available. Avoid raw motion samples,
 device addresses, session names and absolute timestamps. A route can still
 reveal someone's home and routine.
@@ -44,8 +44,9 @@ may already have saved earlier data.
 
 RecorderService can enqueue a small snapshot every five seconds on a
 bounded background queue. Drop stale updates on network failure so recording
-continues independently. The prototype polls the full route. Later, add a sequence cursor and
-show the age of the last fix. Mark stale positions clearly.
+continues independently. The viewer polls the full route every five seconds,
+shows the age since receipt and marks positions stale after 15 seconds.
+Consider a sequence cursor to reduce bandwidth for longer outings.
 
 Expose Stop sharing on the recording screen and the Sessions list. Keep
 control credentials in app-private storage outside exports so the app can
@@ -59,12 +60,17 @@ without a phone update, even if viewers keep polling. Run periodic cleanup
 and check expiry on every request. Server restart loses all shares.
 Require explicit action to share again after expiry.
 
-## Later extension
+## Saved routes
 
-For a saved session, preview the selected route and let the skater trim
-the start and end before upload. Use a separate expiring snapshot link
-with a fixed lifetime (proposed default one hour), revocable from Sessions.
-Deleting a local session should also request revocation.
+The Link action uploads only coordinates, sampling evenly down to
+7,200 points if necessary. The immutable snapshot expires in one hour
+and can be revoked from Sessions. Deleting the recording also requests
+revocation. The whole route is visible. Trimming sensitive endpoints
+before upload remains future work.
+
+Street tiles are off until the viewer selects Show streets. The local
+Leaflet 1.9.4 distribution under leaflet/ matches Android's bundled copy
+and includes its license. Keep both copies in sync when updating.
 
 ## Prototype checks
 
