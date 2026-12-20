@@ -2,14 +2,16 @@ name: Android release
 
 on:
   push:
-    tags: ['**']
+    branches: [main]
+    tags: ['**', '!main-build']
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: github.event.created && !github.event.deleted
+    if: "!github.event.deleted && (github.ref == 'refs/heads/main' || github.event.created)"
+    concurrency: android-release-${{ github.ref }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +43,28 @@ jobs:
             --out blading-tag.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify blading-tag.apk
       - name: Publish GitHub release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes blading-tag.apk
+      - name: Publish latest main APK
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A late retry must never replace a newer build.
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded build"
+            exit 0
+          fi
+          notes="Experimental Android build from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          if gh release view main-build >/dev/null; then
+            gh release upload main-build blading-tag.apk --clobber
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/main-build" \
+              -f sha="$GITHUB_SHA" -F force=true
+            gh release edit main-build --notes "$notes" --prerelease
+          else
+            gh release create main-build --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Latest main build" --notes "$notes" blading-tag.apk
+          fi

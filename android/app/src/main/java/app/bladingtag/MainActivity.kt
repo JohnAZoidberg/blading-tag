@@ -105,7 +105,8 @@ class MainActivity : Activity() {
     private lateinit var startHint: TextView
     private lateinit var navigationTabs: RadioGroup
     private lateinit var homeTab: RadioButton
-    private var showingSessions = false
+    private enum class Page { HOME, SESSIONS, INFO }
+    private var page = Page.HOME
     private lateinit var sessionList: LinearLayout
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -328,27 +329,30 @@ class MainActivity : Activity() {
             navigationTabs.addView(this, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         homeTab = tab("Home")
-        val sessionsTab = tab("Past sessions")
+        val sessionsTab = tab("Sessions")
+        val infoTab = tab("Info")
+        val infoScroll = infoPage()
         details.addView(Button(this).apply {
             text = "Sessions"
             setOnClickListener { navigationTabs.check(sessionsTab.id) }
         }, 2)
-        fun showTab(sessions: Boolean) {
-            showingSessions = sessions
-            homeScroll.visibility = if (sessions || RecorderService.current != null) View.GONE else View.VISIBLE
-            sessionsScroll.visibility = if (sessions) View.VISIBLE else View.GONE
-            homeTab.setTypeface(null, if (sessions) Typeface.NORMAL else Typeface.BOLD)
-            sessionsTab.setTypeface(null, if (sessions) Typeface.BOLD else Typeface.NORMAL)
-        }
+        val tabs = mapOf(homeTab to Page.HOME, sessionsTab to Page.SESSIONS, infoTab to Page.INFO)
         navigationTabs.setOnCheckedChangeListener { _, id ->
-            showTab(id == sessionsTab.id)
-            if (showingSessions) refreshSessions()
+            page = tabs.entries.first { it.key.id == id }.value
+            homeScroll.visibility = if (page == Page.HOME && RecorderService.current == null) View.VISIBLE else View.GONE
+            sessionsScroll.visibility = if (page == Page.SESSIONS) View.VISIBLE else View.GONE
+            infoScroll.visibility = if (page == Page.INFO) View.VISIBLE else View.GONE
+            tabs.forEach { (tab, target) ->
+                tab.setTypeface(null, if (page == target) Typeface.BOLD else Typeface.NORMAL)
+            }
+            if (page == Page.SESSIONS) refreshSessions()
         }
         shell.addView(navigationTabs)
-        shell.addView(homeScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        shell.addView(sessionsScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        showingSessions = savedInstanceState?.getBoolean("showing_sessions") ?: false
-        navigationTabs.check(if (showingSessions) sessionsTab.id else homeTab.id)
+        for (scroll in listOf(homeScroll, sessionsScroll, infoScroll)) {
+            shell.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        val savedPage = savedInstanceState?.getString("page") ?: Page.HOME.name
+        navigationTabs.check(tabs.entries.first { it.value.name == savedPage }.key.id)
         recordingPages.visibility = View.GONE
         shell.addView(recordingPages, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         recordingPages.displayedChild = savedInstanceState?.getInt("recording_page") ?: 0
@@ -456,7 +460,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("recording_page", recordingPages.displayedChild)
-        outState.putBoolean("showing_sessions", showingSessions)
+        outState.putString("page", page.name)
     }
 
     override fun onResume() {
@@ -506,7 +510,7 @@ class MainActivity : Activity() {
         ui.removeCallbacks(tick)
         ui.postDelayed(tick, 500)
         val rec = RecorderService.current
-        val recordingVisible = rec != null && !showingSessions
+        val recordingVisible = rec != null && page == Page.HOME
         setRecordingFullscreen(recordingVisible)
         for (button in shareButtons) {
             button.visibility = if (Sharing.busy || rec?.gps != null || Sharing.failed) View.VISIBLE else View.GONE
@@ -523,7 +527,7 @@ class MainActivity : Activity() {
         val tabTitle = if (rec == null) "Home" else "Recording"
         if (homeTab.text != tabTitle) homeTab.text = tabTitle
         appTitle.visibility = navigationTabs.visibility
-        homeScroll.visibility = if (rec == null && !showingSessions) View.VISIBLE else View.GONE
+        homeScroll.visibility = if (rec == null && page == Page.HOME) View.VISIBLE else View.GONE
         recordingPages.visibility = if (recordingVisible) View.VISIBLE else View.GONE
         if (rec == null) {
             recordingPages.displayedChild = 0
@@ -1222,6 +1226,53 @@ class MainActivity : Activity() {
     }
 
     // ---- helpers ------------------------------------------------------------
+
+    private fun infoPage(): ScrollView {
+        val repo = "https://github.com/JohnAZoidberg/blading-tag"
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        fun paragraph(value: String) {
+            column.addView(TextView(this).apply {
+                text = value
+                textSize = 16f
+                setTextIsSelectable(true)
+            }, lp(dp(8)))
+        }
+        fun link(label: String, path: String) {
+            column.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("$repo/$path")))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        toast("No browser available")
+                    }
+                }
+            }, lp(dp(8)))
+        }
+
+        column.addView(heading("Installed build"))
+        val built = java.time.Instant.ofEpochSecond(BuildConfig.BUILD_TIME)
+        val format = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm z")
+            .withZone(java.time.ZoneId.systemDefault())
+        paragraph("Built ${format.format(built)} · ${BuildConfig.BUILD_TYPE}")
+        val revision = BuildConfig.REVISION
+        if (revision == "unknown") paragraph("Commit unavailable")
+        else link("View commit ${revision.take(10)}", "commit/$revision")
+
+        column.addView(heading("Updates"), lp(dp(24)))
+        paragraph("Open the downloaded APK and confirm the update in Android.")
+        if (BuildConfig.DEBUG) {
+            paragraph("GitHub APKs use a different signing key. Export your sessions before uninstalling this debug build.")
+        }
+        link("Download latest release", "releases/latest/download/blading-tag.apk")
+        paragraph("The latest successful build from main may include experimental changes.")
+        link("Download latest main build", "releases/download/main-build/blading-tag.apk")
+        return ScrollView(this).apply { addView(column) }
+    }
 
     private fun heading(t: String) = TextView(this).apply {
         text = t

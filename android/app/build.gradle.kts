@@ -1,7 +1,14 @@
+import java.time.Instant
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val revision = providers.exec {
+    commandLine("git", "rev-parse", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.get().trim().ifEmpty { "unknown" }
 
 android {
     namespace = "app.bladingtag"
@@ -13,7 +20,10 @@ android {
         // (onCharacteristicChanged(gatt, c, value), writeCharacteristic(c, v, t)).
         minSdk = 33
         targetSdk = 36
+        // Keep both channels on the same code so users can return to stable.
         versionCode = 1
+        buildConfigField("String", "REVISION", "\"$revision\"")
+        buildConfigField("long", "BUILD_TIME", "${Instant.now().epochSecond}L")
         versionName = "0.1.0"
     }
 

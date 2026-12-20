@@ -45,7 +45,7 @@ starts recording on the tag *and* the phone (with GPS). To stop both, hold
 the button for two seconds until it flashes red, then release. The tag blinks blue a few seconds after the press once the phone
 has joined; if it shows yellow blips instead, the phone hasn't. See
 [android/README.md](android/README.md#using-it).
-5. **Look at the results:** open **Past sessions** and tap **View**. Scroll through
+5. **Look at the results:** open **Sessions** and tap **View**. Scroll through
    the stats, pinch a graph to zoom, and drag a zoomed graph to move through
    time. Sessions with GPS fixes also have a **Map** tab for the recorded route.
    The street map uses OpenStreetMap tiles when available. The route remains
@@ -60,6 +60,15 @@ environment, then open the page locally. See the
 For a 3D pedal-loop replay, use `bladetag cycling3d SESSION -o sessions/cycling3d.html`.
 For a route on a map with an elevation profile and climbs (GPS and HR only,
 several rides per page), use `bladetag ride-map SESSION... -o sessions/rides.html`.
+
+## Android updates
+
+Open **Info** to see the installed build time and Git commit. Download the
+[latest release](https://github.com/JohnAZoidberg/blading-tag/releases/latest/download/blading-tag.apk)
+or the experimental [main build](https://github.com/JohnAZoidberg/blading-tag/releases/download/main-build/blading-tag.apk).
+Open the downloaded APK to confirm installation. Both GitHub builds share a
+signing key. If switching from a local debug build, export your sessions
+before uninstalling it, since uninstalling removes app data.
 
 ## The button
 

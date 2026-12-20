@@ -53,7 +53,7 @@ Plain Android SDK, no AndroidX or other dependencies, minSdk 33 (Android 13).
    ascent and descent. The elevation totals count changes of at least 5 m to
    reduce GPS jitter. Trend charts show up to the last 15 minutes, and each
    tag's motion plot shows the last 10 s of gyro (tap for accel). **Home /
-   Past sessions** returns when recording ends.
+   Sessions / Info** returns when recording ends.
    Tapping either opens a confirmation: slide the left circle
    fully right without lifting. Releasing early, moving vertically,
    or waiting more than four seconds cancels the gesture. Recording continues
@@ -76,7 +76,7 @@ Plain Android SDK, no AndroidX or other dependencies, minSdk 33 (Android 13).
    (in the app or the notification) ends it. Arm it while the app is open:
    Android only lets a foreground service use GPS from the background if it
    was started from the foreground.
-7. Under **Past sessions**, each session shows its local start date and time,
+7. Under **Sessions**, each session shows its local start date and time,
    activity and gear, plus
    duration and GPS distance when available. A globe, heart and foot mark
    recorded GPS, heart-rate and tag data. **Edit**
@@ -230,7 +230,7 @@ app remembers them in private preferences. Keep the creation key private.
    sharing. If offline, deletion is retried and the live link expires after
    two minutes without updates. The next recording starts private.
 
-In **Past sessions**, tap **Link** beside a recording with GPS to share
+In **Sessions**, tap **Link** beside a recording with GPS to share
 the entire route for one hour, including its start and end. Saved links
 share coordinates only. The file export button still exports the recording.
 Only one link can be active on the phone. Stop it before creating another.
@@ -246,7 +246,13 @@ Loopback links only work locally. Release builds require HTTPS.
 
 ## Publishing an APK
 
-Pushing any new tag to GitHub runs the release unit tests, builds and signs
+The [Info tab](../README.md#android-updates) links directly to the APKs.
+Each push to main runs the same tests and signing steps as a tagged release.
+A successful main build updates the reserved `main-build` tag and prerelease,
+leaving the stable download unchanged. Both channels keep the same Android
+version code so you can switch back to stable.
+
+Pushing any other new tag to GitHub runs the release unit tests, builds and signs
 `blading-tag.apk`, then publishes it on a GitHub Release with generated notes.
 The tag names the release. The app version still comes from `app/build.gradle.kts`.
 
