@@ -129,4 +129,4 @@ See [`firmware/README.md`](firmware/README.md) for details.
 Launch a persistent recording library with uploads, background reports, comparisons
 and offline downloads. See [host/WEB.md](host/WEB.md) for setup and usage.
 
-See the [temporary session sharing prototype](web/README.md) for the live viewer and NixOS setup.
+To share live GPS with optional heart rate and cadence, or a saved GPS route, see [Android sharing](android/README.md#temporary-route-links) and the [self-hosted viewer](web/README.md).

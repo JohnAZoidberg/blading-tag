@@ -212,3 +212,34 @@ RR ticks and raw measurement bytes (PROTOCOL.md §2.5). Splitting sessions keeps
 the HRM connection and switches files. Export/pull includes the new file.
 The host's `load_session()` exposes notification rows as `session.heart_rate`;
 old sessions return an empty list. Host heart-rate charts and HRV analysis are not added yet.
+
+## Temporary route links
+
+Set up the [sharing service](../web/NIXOS.md) first. Enter its HTTPS
+origin and creation key in the app when creating your first link. The
+app remembers them in private preferences. Keep the creation key private.
+
+1. Record with GPS enabled. Swipe left to the details page and tap
+   **Share live location**. GPS position, speed and altitude are included
+   when available. Choose heart rate and tag cadence separately if enabled.
+2. Tap **Create link**. This starts uploading new fixes immediately.
+   Tap **Send or stop** and **Send link** to open the Android share sheet.
+   Anyone with the link can follow, including people it gets forwarded to.
+3. Tap **Send or stop** and **Stop sharing** on details or under **Sessions**.
+   Recording continues. Ending or splitting a recording also stops live
+   sharing. If offline, deletion is retried and the live link expires after
+   two minutes without updates. The next recording starts private.
+
+In **Past sessions**, tap **Link** beside a recording with GPS to share
+the entire route for one hour, including its start and end. Saved links
+share coordinates only. The file export button still exports the recording.
+Only one link can be active on the phone. Stop it before creating another.
+The viewer clears the address fragment on opening, so reopen the original
+link to reload. Street tiles are optional and disclose the viewed area
+and viewer IP to OpenStreetMap.
+
+For a local debug build, run the [smoke test server](../web/NIXOS.md#local-smoke-test)
+and `adb reverse tcp:8787 tcp:8787`. Use `http://127.0.0.1:8787` in
+the emulator with the test key. Inject simulated positions with e.g.
+`adb emu geo fix 121.001 25.001 45`. Open the link on the host browser.
+Loopback links only work locally. Release builds require HTTPS.

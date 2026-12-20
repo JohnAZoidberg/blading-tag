@@ -357,6 +357,7 @@ class RecorderService : Service(), TagLink.Listener {
                 rec.heartRateLink?.liveBpm() ?: Float.NaN,
                 if (fresh && fix!!.hasAltitude()) fix.altitude.toFloat() else Float.NaN,
             )
+            if (fresh) Sharing.update(rec)
             main.postDelayed(this, LIVE_TICK_MS)
         }
     }
@@ -368,6 +369,7 @@ class RecorderService : Service(), TagLink.Listener {
     private fun split() {
         val old = current ?: return
         if (old.stopping) return
+        Sharing.end(old)
         val startUtc = System.currentTimeMillis()
         val startElapsed = SystemClock.elapsedRealtimeNanos()
         val dir = newSessionDir(startUtc)
@@ -401,6 +403,7 @@ class RecorderService : Service(), TagLink.Listener {
         }
         if (rec.stopping) return
         rec.stopping = true
+        Sharing.end(rec)
         rec.heartRateLink?.stop()
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, notification("Stopping…"))
@@ -433,6 +436,7 @@ class RecorderService : Service(), TagLink.Listener {
         stopStandbyScan()
         // Killed without a stop (e.g. swiped away on some OEM ROMs): keep what we have.
         current?.let { rec ->
+            Sharing.end(rec)
             rec.heartRateLink?.stop()
             rec.links.forEach { it.stop {} }
             save(rec, SystemClock.elapsedRealtimeNanos(), EndReason.SERVICE_DESTROYED)

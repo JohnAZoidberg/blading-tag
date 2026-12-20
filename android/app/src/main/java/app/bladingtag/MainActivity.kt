@@ -158,7 +158,9 @@ class MainActivity : Activity() {
         recordingAction("Stop") { RecorderService.stop(this@MainActivity) }.apply {
             (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
         }
+        Sharing.init(this)
         details.addView(recordingActions)
+        details.addView(sharingButton())
         details.addView(livePanel, lp(dp(12)))
         details.addView(recordingText, lp(dp(16)))
 
@@ -298,6 +300,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
         }
+        sessionsBox.addView(sharingButton())
         sessionsBox.addView(heading("Past sessions"))
         sessionList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         sessionsBox.addView(sessionList, lp(dp(4)))
@@ -326,9 +329,13 @@ class MainActivity : Activity() {
         }
         homeTab = tab("Home")
         val sessionsTab = tab("Past sessions")
+        details.addView(Button(this).apply {
+            text = "Sessions"
+            setOnClickListener { navigationTabs.check(sessionsTab.id) }
+        }, 2)
         fun showTab(sessions: Boolean) {
             showingSessions = sessions
-            homeScroll.visibility = if (sessions) View.GONE else View.VISIBLE
+            homeScroll.visibility = if (sessions || RecorderService.current != null) View.GONE else View.VISIBLE
             sessionsScroll.visibility = if (sessions) View.VISIBLE else View.GONE
             homeTab.setTypeface(null, if (sessions) Typeface.NORMAL else Typeface.BOLD)
             sessionsTab.setTypeface(null, if (sessions) Typeface.BOLD else Typeface.NORMAL)
@@ -499,12 +506,25 @@ class MainActivity : Activity() {
         ui.removeCallbacks(tick)
         ui.postDelayed(tick, 500)
         val rec = RecorderService.current
-        setRecordingFullscreen(rec != null)
-        navigationTabs.visibility = if (rec != null) View.GONE else View.VISIBLE
-        if (rec != null) navigationTabs.check(homeTab.id)
+        val recordingVisible = rec != null && !showingSessions
+        setRecordingFullscreen(recordingVisible)
+        for (button in shareButtons) {
+            button.visibility = if (Sharing.busy || rec?.gps != null || Sharing.failed) View.VISIBLE else View.GONE
+            button.isEnabled = Sharing.link != null || (!Sharing.busy && rec?.gps != null)
+            val label = when {
+                Sharing.link != null -> Sharing.status + " · Send or stop"
+                Sharing.busy -> Sharing.status
+                Sharing.failed -> Sharing.status
+                else -> "Share live location"
+            }
+            if (button.text != label) button.text = label
+        }
+        navigationTabs.visibility = if (recordingVisible) View.GONE else View.VISIBLE
+        val tabTitle = if (rec == null) "Home" else "Recording"
+        if (homeTab.text != tabTitle) homeTab.text = tabTitle
         appTitle.visibility = navigationTabs.visibility
         homeScroll.visibility = if (rec == null && !showingSessions) View.VISIBLE else View.GONE
-        recordingPages.visibility = if (rec != null) View.VISIBLE else View.GONE
+        recordingPages.visibility = if (recordingVisible) View.VISIBLE else View.GONE
         if (rec == null) {
             recordingPages.displayedChild = 0
             livePanel.clearRouteMap()
@@ -861,6 +881,73 @@ class MainActivity : Activity() {
 
     // ---- sessions -----------------------------------------------------------
 
+    private val shareButtons = mutableListOf<Button>()
+
+    private fun sharingButton() = Button(this).apply {
+        isAllCaps = false
+        shareButtons.add(this)
+        setOnClickListener {
+            if (Sharing.link != null) {
+                val selectedLink = Sharing.link
+                AlertDialog.Builder(this@MainActivity).setTitle(Sharing.status)
+                    .setMessage("Anyone with the link can see this route.")
+                    .setPositiveButton("Send link") { _, _ ->
+                        Sharing.link?.takeIf { it == selectedLink }?.let { link ->
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, link)
+                            }, "Send route"))
+                        }
+                    }.setNegativeButton("Stop sharing") { _, _ -> if (selectedLink == Sharing.link) Sharing.stop() }.show()
+            } else RecorderService.current?.let { shareDialog(it, null) }
+        }
+    }
+
+    private fun shareDialog(rec: RecorderService.Recording?, saved: Sessions.Summary?) {
+        if (Sharing.busy) return toast("Stop the current share first")
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(12), dp(22), dp(12))
+        }
+        fields.addView(TextView(this).apply {
+            text = if (saved == null) "Share new GPS positions, speed and altitude until recording ends. Anyone with the link can follow."
+                else "Share the entire GPS route including start and end for one hour. Anyone with the link can view it."
+        })
+        val server = EditText(this).apply {
+            hint = "https://live.example.org"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(Sharing.prefs.getString("server", if (BuildConfig.DEBUG) "http://127.0.0.1:8787" else ""))
+        }
+        val key = EditText(this).apply {
+            hint = "Server creation key"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(Sharing.prefs.getString("key", ""))
+        }
+        fields.addView(server)
+        fields.addView(key)
+        val hr = CheckBox(this).apply { text = "Heart rate" }
+        val tag = CheckBox(this).apply { text = "Tag cadence" }
+        if (rec?.heartRateLink != null) fields.addView(hr)
+        if (rec?.links?.isNotEmpty() == true) fields.addView(tag)
+        AlertDialog.Builder(this).setTitle(if (saved == null) "Share live session" else "Share saved route")
+            .setView(ScrollView(this).apply { addView(fields) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create link", null).show().apply {
+                getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val url = server.text.toString().trim().trimEnd('/')
+                    val secret = key.text.toString().trim()
+                    if (!Sharing.valid(url)) server.error = "Enter an HTTPS origin without a path"
+                    else if (secret.length < 32 || secret.any { it.code !in 33..126 }) key.error = "Check the key"
+                    else if (url != Sharing.prefs.getString("server", url) && secret == Sharing.prefs.getString("key", "")) {
+                        key.error = "Use a separate key for each server"
+                    } else {
+                        Sharing.start(url, secret, rec, saved?.dir, hr.isChecked, tag.isChecked)
+                        dismiss()
+                    }
+                }
+            }
+    }
+
     private fun refreshSessions() {
         io.execute {
             val active = RecorderService.current?.dir
@@ -936,6 +1023,11 @@ class MainActivity : Activity() {
             if (s.json != null) action(R.drawable.ic_session_edit, "Edit") { edit(s, s.json) }
             action(R.drawable.ic_session_share, "Share") { export(s) }
             action(R.drawable.ic_session_delete, "Delete") { confirmDelete(s) }
+            if (s.gpsFixes > 0) buttons.addView(Button(this).apply {
+                text = "Link"
+                isAllCaps = false
+                setOnClickListener { shareDialog(null, s) }
+            })
             sessionList.addView(buttons)
         }
     }
@@ -1122,6 +1214,7 @@ class MainActivity : Activity() {
             .setTitle("Delete ${s.dir.name}?")
             .setMessage("This removes the recording from the phone. Exported copies in Downloads stay.")
             .setPositiveButton("Delete") { _, _ ->
+                if (Sharing.prefs.getString("saved", null) == s.dir.name) Sharing.stop()
                 io.execute { s.dir.deleteRecursively(); refreshSessions() }
             }
             .setNegativeButton("Cancel", null)
