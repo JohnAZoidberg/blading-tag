@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blading Tag · Live route</title>
+<style>
+body{background:#102327;color:#eefaf6;font:18px system-ui;margin:5vh auto;width:min(90%,650px)}
+h1{font-size:1.4rem} #status{color:#71ecca}
+canvas{width:100%;background-color:#193338;background-image:linear-gradient(#26454a 1px,transparent 1px),linear-gradient(90deg,#26454a 1px,transparent 1px);background-size:32px 32px;border-radius:14px}
+</style>
+<h1>Blading Tag · Live route</h1>
+<p id="status">Connecting…</p>
+<canvas width="900" height="640"></canvas>
+<p id="data"></p>
+<script>
+const token = location.hash.slice(1)
+history.replaceState(null, '', location.pathname)
+const ctx = document.querySelector('canvas').getContext('2d')
+const statusLine = document.querySelector('#status')
+const data = document.querySelector('#data')
+
+function draw(points) {
+  ctx.clearRect(0,0,900,640)
+  data.textContent = ''
+  if (!points.length) return
+  const last = points.at(-1)
+  const xs = points.map(p => p.lon * Math.cos(last.lat * Math.PI / 180))
+  const ys = points.map(p => -p.lat)
+  const left = Math.min(...xs), right = Math.max(...xs)
+  const top = Math.min(...ys), bottom = Math.max(...ys)
+  const scale = Math.min(820/(right-left),560/(bottom-top),1e6)
+  ctx.beginPath()
+  let x,y
+  points.forEach((p,i) => {
+    x = 450 + (xs[i] - (left+right)/2)*scale
+    y = 320 + (ys[i] - (top+bottom)/2)*scale
+    ctx.lineTo(x,y)
+  })
+  ctx.strokeStyle = '#71ecca'
+  ctx.lineWidth = 6
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(x,y,12,0,2*Math.PI)
+  ctx.fillStyle = 'white'
+  ctx.fill()
+  const metrics = [last.lat.toFixed(5)+', '+last.lon.toFixed(5)]
+  if ('speed' in last) metrics.push((last.speed*3.6).toFixed(1)+' km/h')
+  if ('altitude' in last) metrics.push(last.altitude+' m elevation')
+  if ('bpm' in last) metrics.push(last.bpm+' bpm')
+  if ('pushRate' in last) metrics.push(last.pushRate+' pushes/min')
+  data.textContent = metrics.join(' · ')
+}
+
+async function poll() {
+  try {
+    const response = await fetch('/share', {
+      headers:{Authorization:'Bearer '+token}, signal:AbortSignal.timeout(8000)
+    })
+    if (!response.ok) {
+      draw([])
+      statusLine.textContent = 'Share unavailable'
+      if ([401,404].includes(response.status)) return
+    } else {
+      const {points,age} = await response.json()
+      draw(points)
+      statusLine.textContent = points.length ?
+        (age > 15 ? 'Stale' : 'Live') + ' · Updated '+Math.floor(age)+'s ago' :
+        'Waiting for location…'
+    }
+  } catch {
+    draw([])
+    statusLine.textContent = 'Disconnected · Retrying…'
+  }
+  setTimeout(poll,5000)
+}
+if (/^[\w-]{43}$/.test(token)) poll()
+else statusLine.textContent = 'Open the full shared link'
+</script>

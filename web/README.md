@@ -1,6 +1,6 @@
 # Temporary session sharing
 
-Design proposal for a local prototype. No service is deployed.
+Prototype server and grid viewer. See [NixOS setup](NIXOS.md). Android integration, street maps and saved sessions remain planned.
 
 A skater can invite friends to follow one outing in a browser without
 creating accounts. The phone remains the source of the recording. Friends
@@ -44,7 +44,7 @@ may already have saved earlier data.
 
 RecorderService can enqueue a small snapshot every five seconds on a
 bounded background queue. Drop stale updates on network failure so recording
-continues independently. Poll from the browser with a sequence cursor and
+continues independently. The prototype polls the full route. Later, add a sequence cursor and
 show the age of the last fix. Mark stale positions clearly.
 
 Expose Stop sharing on the recording screen and the Sessions list. Keep

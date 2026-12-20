@@ -129,4 +129,4 @@ See [`firmware/README.md`](firmware/README.md) for details.
 Launch a persistent recording library with uploads, background reports, comparisons
 and offline downloads. See [host/WEB.md](host/WEB.md) for setup and usage.
 
-See the [temporary session sharing proposal](web/README.md) for the planned live viewer.
+See the [temporary session sharing prototype](web/README.md) for the live viewer and NixOS setup.
