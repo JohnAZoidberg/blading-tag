@@ -53,6 +53,9 @@ has joined; if it shows yellow blips instead, the phone hasn't. See
    For analysis on a laptop, share the session or copy it over adb with
    `make -C android pull`, then use the tools in `host/`.
 
+To record wheel speed or crank cadence from a Bluetooth sensor such as the
+Magene S314, see [Android sensor setup](android/README.md#cycling-speed-and-cadence).
+
 For a cycling recording with GPS and an HRM, run
 `bladetag cycling-report SESSION -o sessions/cycling.html` in the host
 environment, then open the page locally. See the

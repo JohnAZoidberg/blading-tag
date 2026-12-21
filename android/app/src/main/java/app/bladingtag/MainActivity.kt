@@ -91,6 +91,10 @@ class MainActivity : Activity() {
     private lateinit var standbyBox: LinearLayout
     private lateinit var standbyText: TextView
     private lateinit var standbyHint: TextView
+    private lateinit var cyclingPicker: Button
+    private lateinit var wheelSize: Button
+    private val cyclingDevices = mutableMapOf<String, Pair<Long, String>>()
+    private fun cyclingEnabled() = prefs().getBoolean("record_cycling", false)
     private lateinit var hrmBox: CheckBox
     private lateinit var hrmPicker: Button
     private lateinit var hrmStatus: TextView
@@ -245,6 +249,40 @@ class MainActivity : Activity() {
             }
         }
         tagsBox.addView(gpsBox, lp(dp(8)))
+        cyclingPicker = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener {
+                val nearby = recentCycling()
+                val labels = listOf("Off", "Automatic · first available") +
+                    nearby.map { (addr, device) -> "${device.second} · $addr" }
+                AlertDialog.Builder(this@MainActivity).setTitle("Cycling speed / cadence")
+                    .setItems(labels.toTypedArray()) { _, index ->
+                        val addr = nearby.keys.elementAtOrNull(index - 2)
+                        prefs().edit().putBoolean("record_cycling", index != 0)
+                            .putString("cycling_address", addr).apply()
+                        refresh()
+                    }.setNegativeButton("Cancel", null).show()
+            }
+        }
+        tagsBox.addView(cyclingPicker)
+        wheelSize = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener {
+                val field = EditText(this@MainActivity).apply {
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setText(prefs().getInt("wheel_mm", 2105).toString())
+                    selectAll()
+                }
+                AlertDialog.Builder(this@MainActivity).setTitle("Wheel circumference (mm)")
+                    .setView(field).setPositiveButton("Save") { _, _ ->
+                        val mm = field.text.toString().toIntOrNull()
+                        if (mm != null && mm in 100..5000)
+                            prefs().edit().putInt("wheel_mm", mm).apply()
+                        else toast("Enter 100–5000 mm. Wheel size unchanged.")
+                    }.setNegativeButton("Cancel", null).show()
+            }
+        }
+        tagsBox.addView(wheelSize)
         hrmBox = CheckBox(this).apply {
             text = "Connect to heart-rate monitor"
             textSize = 15f
@@ -541,7 +579,7 @@ class MainActivity : Activity() {
         when {
             !hasPermissions() -> notice("Bluetooth and notification permissions are needed.",
                 "Grant permissions") { openAppSettings() }
-            (useTagsBox.isChecked || hrmBox.isChecked) && (adapter == null || !adapter.isEnabled) -> notice("Bluetooth is off.", "Turn on Bluetooth") {
+            (useTagsBox.isChecked || hrmBox.isChecked || cyclingEnabled()) && (adapter == null || !adapter.isEnabled) -> notice("Bluetooth is off.", "Turn on Bluetooth") {
                 startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             }
             else -> notice(null, null) {}
@@ -563,7 +601,17 @@ class MainActivity : Activity() {
                 (if (standby.gps) ". GPS on." else ". GPS off.") +
                 labelText(standby.label.activity, standby.label.gear).let { if (it.isEmpty()) "" else "\n$it" }
         } else {
-            if ((useTagsBox.isChecked || hrmBox.isChecked) && hasPermissions() && adapter?.isEnabled == true) startScan() else stopScan()
+            if ((useTagsBox.isChecked || hrmBox.isChecked || cyclingEnabled()) && hasPermissions() && adapter?.isEnabled == true) startScan() else stopScan()
+            val pinned = prefs().getString("cycling_address", null)
+            val nearby = recentCycling()
+            val device = if (pinned == null) nearby.values.firstOrNull() else nearby[pinned]
+            cyclingPicker.text = "Cycling speed / cadence · " + when {
+                !cyclingEnabled() -> "off"
+                device != null -> "${device.second} nearby · change…"
+                else -> "${pinned ?: "automatic"} · spin sensor to wake"
+            }
+            wheelSize.visibility = if (cyclingEnabled()) View.VISIBLE else View.GONE
+            wheelSize.text = "Wheel circumference · ${prefs().getInt("wheel_mm", 2105)} mm (speed only)"
             hrmPicker.text = prefs().getString("last_hrm_name", null)?.let { "HRM: $it · change…" }
                 ?: "HRM: first available · choose…"
             hrmStatus.visibility = if (hrmBox.isChecked) View.VISIBLE else View.GONE
@@ -640,6 +688,7 @@ class MainActivity : Activity() {
             if (l.restarts > 0) sb.append(", restarted ").append(l.restarts).append("×")
             rec.logs[l.address]?.let { sb.append("\n  file ").append(size(it.bytes)) }
         }
+        rec.cyclingLink?.let { sb.append("\n\n").append(it.display()) }
         rec.heartRateLink?.let { sb.append("\n\n").append(it.display()).append("\n  reconnects ").append(it.reconnects) }
         sb.append("\n\nGPS  ")
         val fix = rec.lastFix
@@ -797,6 +846,10 @@ class MainActivity : Activity() {
         }).start()
     }
 
+    private fun recentCycling() = cyclingDevices.filterValues {
+        SystemClock.elapsedRealtime() - it.first < 15_000
+    }
+
     private fun startRecording() {
         if (useTagsBox.isChecked && selected.isEmpty()) return
         stopScan()
@@ -846,6 +899,11 @@ class MainActivity : Activity() {
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, r: ScanResult) {
             val addr = r.device.address
+            if (r.scanRecord?.serviceUuids?.contains(ParcelUuid(Cycling.SERVICE)) == true) {
+                cyclingDevices[addr] = SystemClock.elapsedRealtime() to
+                    (r.scanRecord?.deviceName ?: r.device.name ?: "Cycling sensor")
+                return
+            }
             if (r.scanRecord?.serviceUuids?.contains(ParcelUuid(HeartRate.SERVICE)) == true) {
                 hrmSeenAt[addr] = SystemClock.elapsedRealtime()
                 hrmDevices[addr] = r.scanRecord?.deviceName ?: r.device.name ?: "Heart-rate monitor"
@@ -872,7 +930,8 @@ class MainActivity : Activity() {
         val scanner = getSystemService(BluetoothManager::class.java).adapter?.bluetoothLeScanner ?: return
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(Protocol.SERVICE)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(listOf(filter, ScanFilter.Builder().setServiceUuid(ParcelUuid(HeartRate.SERVICE)).build()), settings, scanCallback)
+        scanner.startScan(listOf(filter, ScanFilter.Builder().setServiceUuid(ParcelUuid(Cycling.SERVICE)).build(),
+            ScanFilter.Builder().setServiceUuid(ParcelUuid(HeartRate.SERVICE)).build()), settings, scanCallback)
         scanning = true
     }
 
@@ -992,6 +1051,7 @@ class MainActivity : Activity() {
             }?.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
             val sensors = buildList {
                 if (s.gpsFixes > 0) add("🌐 GPS")
+                if (s.hasCycling) add("Cycling sensor")
                 if (s.hasHeartRate) add("❤️ HRM")
                 val tags = s.tagFiles.size
                 if (tags > 0) add("🦶 $tags ${if (tags == 1) "tag" else "tags"}$feet")

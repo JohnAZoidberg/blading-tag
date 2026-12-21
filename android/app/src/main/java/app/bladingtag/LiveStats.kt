@@ -13,6 +13,8 @@ import android.widget.TextView
 class LiveStats(context: Context) : LinearLayout(context) {
     private val elapsed = TextView(context).apply { textSize = 14f }
     private val heartRate = Stat("Heart rate · bpm")
+    private val wheel = Stat("Wheel speed · km/h")
+    private val crank = Stat("Crank cadence · rpm")
     private val speed = Stat("Current speed · km/h")
     private val distance = Stat("Total distance · km")
     private val cadence = Stat("Cadence")
@@ -36,7 +38,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
                 alpha = 0.75f
             })
         })
-        for (stat in listOf(heartRate, speed, distance, cadence, elevation)) {
+        for (stat in listOf(heartRate, wheel, crank, speed, distance, cadence, elevation)) {
             addView(stat, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
     }
@@ -48,6 +50,11 @@ class LiveStats(context: Context) : LinearLayout(context) {
         val unit = RateUnit.of(rec.meta.activity)
         val hrm = rec.heartRateLink
         heartRate.show(hrm != null, hrm?.liveBpm() ?: Float.NaN, 0)
+        val sensor = rec.cyclingLink
+        val reading = sensor?.reading
+        val live = reading?.takeIf { sensor.fresh() }
+        wheel.show(reading?.wheel != null, live?.kmh?.toFloat() ?: Float.NaN, 1)
+        crank.show(reading?.crank != null, live?.rpm?.toFloat() ?: Float.NaN, 0)
         speed.show(rec.gps != null, rec.trend.lastSpeedKmh, 1)
         distance.show(rec.gps != null, if (rec.lastFix == null) Float.NaN else (rec.distanceM / 1000).toFloat(), 2)
         cadence.label.text = "Cadence · ${unit.rate}"

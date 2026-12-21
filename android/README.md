@@ -186,6 +186,28 @@ the computer, `make pull` overwrites it.
 - Not done yet: firmware updates from the app (use nRF Connect Device
   Manager for now), START parameters other than the defaults.
 
+### Cycling speed and cadence
+
+The Android recorder supports one standard Bluetooth LE Cycling Speed and
+Cadence sensor. The Magene S314 uses one mode at a time. Set the mode in
+Magene Utility and disconnect it there before recording.
+
+1. Tap **Cycling speed / cadence** and select **Automatic · first available**.
+   Spin the wheel or crank to wake the sensor. Tap the button again to pick a
+   specific nearby sensor if there are several. Choose **Off** to disable it.
+2. For speed mode, set **Wheel circumference** to the distance in millimetres
+   the wheel travels in one full turn. The default is 2105 mm. Cadence mode
+   ignores this setting.
+3. Start recording. Turn off **Connect to tags** if riding without a tag.
+   Wheel speed (km/h) or crank cadence (rpm) appears after two distinct events.
+   Swipe left for connection status. Recording continues if the sensor is absent.
+
+GPS distance, GPS speed and tag cadence remain separate. Session exports
+include `cycling.csv` with phone elapsed nanoseconds, cumulative revolution
+counts, event times in 1/1024 s ticks, derived readings and raw BLE packets.
+Blank values mean unavailable. The sensor address and wheel circumference
+are in `session.json`. The host cycling report does not use this CSV yet.
+
 ### Optional BLE heart-rate monitor
 
 Tick **Connect to heart-rate monitor** before Start or Standby. Use the button

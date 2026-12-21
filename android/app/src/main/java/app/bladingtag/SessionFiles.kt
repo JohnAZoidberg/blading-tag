@@ -202,6 +202,8 @@ class SessionMeta(
     /** The shoes, skates or bike, as typed; "" if not given. */
     var gear = ""
     var heartRateEnabled = false
+    var wheelMm: Int? = null
+    var cyclingAddress: String? = null
     var heartRate: HeartRateMeta? = null
 
     fun toJson(): String {
@@ -214,6 +216,9 @@ class SessionMeta(
         endElapsedNs?.let { sb.append("  \"end_elapsed_ns\": $it,\n") }
         endReason?.let { sb.append("  \"end_reason\": ${q(it)},\n") }
         endDetail?.let { sb.append("  \"end_detail\": ${q(it)},\n") }
+        wheelMm?.let {
+            sb.append("  \"cycling\": {\"file\": \"cycling.csv\", \"wheel_mm\": $it, \"address\": ${cyclingAddress?.let { a -> q(a) } ?: "null"}},\n")
+        }
         if (heartRateEnabled) sb.append("  \"heart_rate\": ${heartRate?.json() ?: "{\"file\": \"heartrate.csv\"}"},\n")
         sb.append("  \"tags\": [")
         tags.forEachIndexed { i, t ->

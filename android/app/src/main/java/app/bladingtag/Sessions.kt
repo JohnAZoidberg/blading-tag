@@ -25,7 +25,8 @@ object Sessions {
 
     /** [json] is null if session.json is missing or unreadable (then it can't be edited). */
     class Summary(val dir: File, val json: SessionJson?, val durationS: Long?, val bytes: Long,
-                  val tagFiles: Set<String>, val gpsFixes: Int, val distanceM: Double?, val hasHeartRate: Boolean)
+                  val tagFiles: Set<String>, val gpsFixes: Int, val distanceM: Double?, val hasHeartRate: Boolean,
+                  val hasCycling: Boolean = false)
 
     fun list(c: Context): List<Summary> =
         (RecorderService.sessionsDir(c).listFiles { f -> f.isDirectory && f.name.startsWith("session-") }
@@ -91,7 +92,7 @@ object Sessions {
         val end = json?.endElapsedNs
         val (gpsFixes, distanceM) = File(dir, "gps.csv").takeIf { it.isFile }
             ?.let { summarizeGps(it) } ?: (0 to null)
-        val hasHeartRate = File(dir, "heartrate.csv").takeIf { it.isFile }
+        fun hasSamples(name: String) = File(dir, name).takeIf { it.isFile }
             ?.useLines { lines -> lines.drop(1).any { it.isNotBlank() } } ?: false
         return Summary(
             dir = dir,
@@ -103,7 +104,8 @@ object Sessions {
             }.map { it.name }.toSet(),
             gpsFixes = gpsFixes,
             distanceM = distanceM,
-            hasHeartRate = hasHeartRate,
+            hasHeartRate = hasSamples("heartrate.csv"),
+            hasCycling = hasSamples("cycling.csv"),
         )
     }
 
