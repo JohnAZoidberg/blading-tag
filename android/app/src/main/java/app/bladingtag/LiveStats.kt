@@ -1,6 +1,8 @@
 package app.bladingtag
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.SpannableString
@@ -8,6 +10,7 @@ import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
+import android.text.style.ReplacementSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -110,7 +113,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
                     setSpan(RelativeSizeSpan(0.55f), formatted.length, length, flags)
                 } else {
                     setSpan(RatePart(0.47f), formatted.length, slash, flags)
-                    setSpan(RatePart(0.13f, 0.62f), slash, slash + 1, flags)
+                    setSpan(RateSlash(), slash, slash + 1, flags)
                     setSpan(RatePart(-0.06f), slash + 1, length, flags)
                 }
             }
@@ -119,13 +122,31 @@ class LiveStats(context: Context) : LinearLayout(context) {
 }
 
 /** Keep the fraction aligned to the digits as the readout auto-sizes. */
-private class RatePart(private val rise: Float, private val scale: Float = 0.38f) : MetricAffectingSpan() {
+private class RatePart(private val rise: Float) : MetricAffectingSpan() {
     override fun updateMeasureState(paint: TextPaint) {
         paint.baselineShift -= (paint.textSize * rise).toInt()
-        paint.textSize *= scale
+        paint.textSize *= 0.38f
     }
 
     override fun updateDrawState(paint: TextPaint) = updateMeasureState(paint)
+}
+
+/** Draw a 45° slash that extends into the space above and below the unit text. */
+private class RateSlash : ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
+        (paint.textSize * 0.22f).toInt()
+
+    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int,
+                      x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        val size = paint.textSize
+        val cx = x + getSize(paint, text, start, end, null) / 2f
+        val cy = y - size * 0.35f
+        val half = size * 0.21f
+        val width = paint.strokeWidth
+        paint.strokeWidth = size * 0.055f
+        canvas.drawLine(cx - half, cy + half, cx + half, cy - half, paint)
+        paint.strokeWidth = width
+    }
 }
 
 internal fun formatLiveValue(value: Float, decimals: Int): String =
