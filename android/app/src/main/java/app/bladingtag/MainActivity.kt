@@ -1051,7 +1051,7 @@ class MainActivity : Activity() {
             }?.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
             val sensors = buildList {
                 if (s.gpsFixes > 0) add("🌐 GPS")
-                if (s.hasCycling) add("Cycling sensor")
+                if (s.hasCycling) add("🚲 Cycling sensor")
                 if (s.hasHeartRate) add("❤️ HRM")
                 val tags = s.tagFiles.size
                 if (tags > 0) add("🦶 $tags ${if (tags == 1) "tag" else "tags"}$feet")

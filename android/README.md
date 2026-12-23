@@ -78,8 +78,8 @@ Plain Android SDK, no AndroidX or other dependencies, minSdk 33 (Android 13).
    was started from the foreground.
 7. Under **Sessions**, each session shows its local start date and time,
    activity and gear, plus
-   duration and GPS distance when available. A globe, heart and foot mark
-   recorded GPS, heart-rate and tag data. **Edit**
+   duration and GPS distance when available. A globe, bicycle, heart and foot mark
+   recorded GPS, cycling sensor, heart-rate and tag data. **Edit**
    changes a session's description, activity, gear and each tag's body
    location, **Share** zips a session into
    `Downloads/blading-tag/` and opens the share sheet, and **Delete** removes
