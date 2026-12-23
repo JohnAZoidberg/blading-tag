@@ -46,7 +46,8 @@ Plain Android SDK, no AndroidX or other dependencies, minSdk 33 (Android 13).
    shows the local time alongside the elapsed timer and sizes its readouts
    to the available space for heart rate, current speed,
    total distance, cadence and current elevation, depending on the sensors
-   enabled. Current elevation is hidden for skating. The notification shows
+   enabled. Each live reading shows its unit in smaller text beside the number.
+   Current elevation is hidden for skating. The notification shows
    rate, speed and distance too. See [Live push rate](#live-push-rate).
 4. Swipe left for recording details and right to return to the readouts.
    Details include **Save and start new**, **Stop**, session highs, and GPS

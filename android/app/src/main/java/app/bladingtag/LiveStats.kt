@@ -3,6 +3,9 @@ package app.bladingtag
 import android.content.Context
 import android.graphics.Typeface
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -12,13 +15,13 @@ import android.widget.TextView
 /** Glanceable values for the sensors enabled in this recording. */
 class LiveStats(context: Context) : LinearLayout(context) {
     private val elapsed = TextView(context).apply { textSize = 14f }
-    private val heartRate = Stat("Heart rate · bpm")
-    private val wheel = Stat("Wheel speed · km/h")
-    private val crank = Stat("Crank cadence · rpm")
-    private val speed = Stat("Current speed · km/h")
-    private val distance = Stat("Total distance · km")
+    private val heartRate = Stat("Heart rate", "bpm")
+    private val wheel = Stat("Wheel speed", "km/h")
+    private val crank = Stat("Crank cadence", "rpm")
+    private val speed = Stat("Current speed", "km/h")
+    private val distance = Stat("Total distance", "km")
     private val cadence = Stat("Cadence")
-    private val elevation = Stat("Current elevation · m")
+    private val elevation = Stat("Current elevation", "m")
 
     init {
         orientation = VERTICAL
@@ -57,13 +60,13 @@ class LiveStats(context: Context) : LinearLayout(context) {
         crank.show(reading?.crank != null, live?.rpm?.toFloat() ?: Float.NaN, 0)
         speed.show(rec.gps != null, rec.trend.lastSpeedKmh, 1)
         distance.show(rec.gps != null, if (rec.lastFix == null) Float.NaN else (rec.distanceM / 1000).toFloat(), 2)
-        cadence.label.text = "Cadence · ${unit.rate}"
+        cadence.unit = unit.rate
         cadence.show(rec.links.isNotEmpty(), unit.rate(rec.trend.lastCyclesPerMin), 0)
         elevation.show(rec.gps != null && rec.meta.activity != ActivityKind.SKATING, rec.trend.lastElevationM, 0)
     }
 
-    private inner class Stat(caption: String) : LinearLayout(this@LiveStats.context) {
-        val label = TextView(context).apply {
+    private inner class Stat(caption: String, var unit: String = "") : LinearLayout(this@LiveStats.context) {
+        private val label = TextView(context).apply {
             text = caption
             textSize = 15f
             alpha = 0.75f
@@ -88,7 +91,8 @@ class LiveStats(context: Context) : LinearLayout(context) {
         fun show(enabled: Boolean, number: Float, decimals: Int) {
             visibility = if (enabled) VISIBLE else GONE
             val formatted = formatLiveValue(number, decimals)
-            if (value.text == formatted) return
+            val reading = "$formatted\u00a0$unit"
+            if (reading.contentEquals(value.text)) return
             if (number.isFinite()) {
                 if (value.autoSizeTextType == TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
                     value.setAutoSizeTextTypeUniformWithConfiguration(1, 700, 1, TypedValue.COMPLEX_UNIT_SP)
@@ -97,7 +101,9 @@ class LiveStats(context: Context) : LinearLayout(context) {
                 value.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
                 value.textSize = 30f
             }
-            value.text = formatted
+            value.text = SpannableString(reading).apply {
+                setSpan(RelativeSizeSpan(0.55f), formatted.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
     }
 }
