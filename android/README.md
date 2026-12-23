@@ -43,14 +43,16 @@ Plain Android SDK, no AndroidX or other dependencies, minSdk 33 (Android 13).
    on, they stay visible while waiting for a speed fix.
 3. The recording screen hides Android’s system bars and fills the display.
    Swipe from a screen edge to reveal the bars temporarily. The main page
-   shows the local time alongside the elapsed timer and sizes its readouts
-   to the available space for heart rate, current speed,
-   total distance, cadence and current elevation, depending on the sensors
-   enabled. Each live reading shows its unit in smaller text beside the number.
+   sizes its readouts to the available space for heart rate, speed, distance
+   and cadence, depending on the sensors enabled. Each live reading shows
+   its unit in smaller text beside the number.
    In units like km/h, the km sits higher than the h to save horizontal space.
-   Current elevation is hidden for skating. The notification shows
-   rate, speed and distance too. See [Live push rate](#live-push-rate).
-4. Swipe left for recording details and right to return to the readouts.
+   The notification shows rate, speed and distance too.
+   See [Live push rate](#live-push-rate).
+4. Swipe left once for a large local clock and elapsed time in hours and
+   minutes (h:mm). Current elevation appears only when a fresh GPS fix
+   includes altitude. Swipe left again for details. Swipe right to go back
+   one page at a time.
    Details include **Save and start new**, **Stop**, session highs, and GPS
    ascent and descent. The elevation totals count changes of at least 5 m to
    reduce GPS jitter. Trend charts show up to the last 15 minutes, and each
@@ -97,10 +99,10 @@ skate. The new `session_id` is visible in the logged Status records.
 
 ### Live route map
 
-While recording with GPS enabled, swipe left from the live summary to see the
+While recording with GPS enabled, swipe left twice from the live summary to see the
 route in the recording details after the first GPS fix. The map adds fixes as
-they arrive. Pan or zoom on the map, and swipe outside it to return to the
-summary. If street tiles are unavailable, the app shows an offline route plot.
+they arrive. Pan or zoom on the map, and swipe right outside it to return to the
+clock. If street tiles are unavailable, the app shows an offline route plot.
 
 ### Live push rate
 
@@ -202,7 +204,7 @@ Magene Utility and disconnect it there before recording.
    ignores this setting.
 3. Start recording. Turn off **Connect to tags** if riding without a tag.
    Wheel speed (km/h) or crank cadence (rpm) appears after two distinct events.
-   Swipe left for connection status. Recording continues if the sensor is absent.
+   Swipe left twice for connection status. Recording continues if the sensor is absent.
 
 GPS distance, GPS speed and tag cadence remain separate. Session exports
 include `cycling.csv` with phone elapsed nanoseconds, cumulative revolution
@@ -248,7 +250,7 @@ Set up the [sharing service](../web/NIXOS.md) first. Enter its HTTPS
 origin and creation key in the app when creating your first link. The
 app remembers them in private preferences. Keep the creation key private.
 
-1. Record with GPS enabled. Swipe left to the details page and tap
+1. Record with GPS enabled. Swipe left twice to the details page and tap
    **Share live location**. GPS position, speed and altitude are included
    when available. Choose heart rate and tag cadence separately if enabled.
 2. Tap **Create link**. This starts uploading new fixes immediately.

@@ -141,8 +141,8 @@ class MainActivity : Activity() {
         }
         recordingPages = RecordingPages(this, summary, details)
         livePanel = LivePanel(this, summary)
-        recordingPages.onPageChanged = { page ->
-            RecorderService.current?.let { livePanel.update(it, page == 1) }
+        recordingPages.onPageChanged = {
+            RecorderService.current?.let { livePanel.update(it, recordingPages.showingDetails) }
         }
         recordingText = TextView(this).apply { textSize = 15f; typeface = Typeface.MONOSPACE }
         val recordingActions = LinearLayout(this).apply {
@@ -538,7 +538,7 @@ class MainActivity : Activity() {
     private val frame = object : Runnable {
         override fun run() {
             val rec = RecorderService.current ?: return
-            if (recordingPages.displayedChild == 1) livePanel.animate(rec)
+            if (recordingPages.showingDetails) livePanel.animate(rec)
             ui.postDelayed(this, FRAME_MS)
         }
     }
@@ -591,7 +591,7 @@ class MainActivity : Activity() {
         if (rec != null) {
             stopScan()
             recordingText.text = describe(rec)
-            livePanel.update(rec, recordingPages.displayedChild == 1)
+            livePanel.update(rec, recordingPages.showingDetails)
             if (!ui.hasCallbacks(frame)) ui.post(frame)
         } else if (standby != null) {
             // The service scans for the tags; a second scan here would only compete.

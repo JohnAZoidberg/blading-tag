@@ -19,42 +19,47 @@ import android.widget.TextView
 
 /** Glanceable values for the sensors enabled in this recording. */
 class LiveStats(context: Context) : LinearLayout(context) {
-    private val elapsed = TextView(context).apply { textSize = 14f }
+    private val elapsed = TextView(context)
+    private val hint = pageHint("Swipe left for time")
     private val heartRate = Stat("Heart rate", "bpm")
     private val wheel = Stat("Wheel speed", "km/h")
     private val crank = Stat("Crank cadence", "rpm")
     private val speed = Stat("Current speed", "km/h")
     private val distance = Stat("Total distance", "km")
     private val cadence = Stat("Cadence")
-    private val elevation = Stat("Current elevation", "m")
+    private val elevationStat = Stat("Current elevation", "m")
+
+    val timePage = LinearLayout(context).apply {
+        setupPage(pageHint("Swipe left for details"), Stat("Local time", value = TextClock(context)),
+            Stat("Elapsed time (h:mm)", value = elapsed), elevationStat)
+    }
 
     init {
+        setupPage(hint, heartRate, wheel, crank, speed, distance, cadence)
+    }
+
+    private fun pageHint(message: String) = TextView(context).apply {
+        text = message
+        gravity = Gravity.END
+        textSize = 14f
+        alpha = 0.75f
+    }
+
+    private fun LinearLayout.setupPage(header: TextView, vararg readings: Stat) {
         orientation = VERTICAL
         val inset = (8 * resources.displayMetrics.density).toInt()
         setPadding(inset, inset / 2, inset, inset / 2)
-        addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(elapsed, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            addView(TextClock(context).apply {
-                textSize = 14f
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = inset
-            })
-            addView(TextView(context).apply {
-                text = "Swipe left for details"
-                textSize = 14f
-                alpha = 0.75f
-            })
-        })
-        for (stat in listOf(heartRate, wheel, crank, speed, distance, cadence, elevation)) {
+        addView(header)
+        for (stat in readings) {
             addView(stat, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
     }
 
     fun update(rec: RecorderService.Recording) {
-        val secs = (SystemClock.elapsedRealtimeNanos() - rec.startElapsedNs) / 1_000_000_000
-        val time = "%d:%02d:%02d".format(secs / 3600, secs / 60 % 60, secs % 60)
-        elapsed.text = if (rec.stopping) "$time  stopping…" else time
+        val minutes = (SystemClock.elapsedRealtimeNanos() - rec.startElapsedNs) / 60_000_000_000L
+        val time = "%d:%02d".format(minutes / 60, minutes % 60)
+        if (!time.contentEquals(elapsed.text)) elapsed.text = time
+        hint.text = if (rec.stopping) "Stopping…" else "Swipe left for time"
         val unit = RateUnit.of(rec.meta.activity)
         val hrm = rec.heartRateLink
         heartRate.show(hrm != null, hrm?.liveBpm() ?: Float.NaN, 0)
@@ -67,10 +72,15 @@ class LiveStats(context: Context) : LinearLayout(context) {
         distance.show(rec.gps != null, if (rec.lastFix == null) Float.NaN else (rec.distanceM / 1000).toFloat(), 2)
         cadence.unit = unit.rate
         cadence.show(rec.links.isNotEmpty(), unit.rate(rec.trend.lastCyclesPerMin), 0)
-        elevation.show(rec.gps != null && rec.meta.activity != ActivityKind.SKATING, rec.trend.lastElevationM, 0)
+        val metres = rec.trend.lastElevationM
+        elevationStat.show(metres.isFinite(), metres, 0)
     }
 
-    private inner class Stat(caption: String, var unit: String = "") : LinearLayout(this@LiveStats.context) {
+    private inner class Stat(
+        caption: String,
+        var unit: String = "",
+        private val value: TextView = TextView(this@LiveStats.context)
+    ) : LinearLayout(this@LiveStats.context) {
         private val label = TextView(context).apply {
             text = caption
             textSize = 15f
@@ -78,16 +88,15 @@ class LiveStats(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER
             includeFontPadding = false
         }
-        private val value = TextView(context).apply {
-            typeface = Typeface.create(Typeface.DEFAULT, 600, false)
-            fontFeatureSettings = "tnum"
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            maxLines = 1
-            textSize = 30f
-        }
-
         init {
+            value.apply {
+                typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+                fontFeatureSettings = "tnum"
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setAutoSizeTextTypeUniformWithConfiguration(1, 700, 1, TypedValue.COMPLEX_UNIT_SP)
+            }
             orientation = VERTICAL
             addView(value, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
             addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))

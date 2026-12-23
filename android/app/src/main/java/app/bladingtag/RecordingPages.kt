@@ -10,9 +10,9 @@ import android.widget.ScrollView
 import android.widget.ViewFlipper
 import kotlin.math.abs
 
-/** A full-height summary and scrollable details with horizontal swipe navigation. */
-class RecordingPages(context: Context, summary: View, details: View) : ViewFlipper(context) {
-    var onPageChanged: (Int) -> Unit = {}
+/** Live readings, time and scrollable details with horizontal swipe navigation. */
+class RecordingPages(context: Context, summary: LiveStats, details: View) : ViewFlipper(context) {
+    var onPageChanged: () -> Unit = {}
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var startX = 0f
     private var startY = 0f
@@ -24,6 +24,7 @@ class RecordingPages(context: Context, summary: View, details: View) : ViewFlipp
     init {
         val padding = (20 * resources.displayMetrics.density).toInt()
         addView(summary)
+        addView(summary.timePage)
         addView(ScrollView(context).apply {
             setPadding(padding, padding, padding, padding)
             addView(details)
@@ -60,7 +61,7 @@ class RecordingPages(context: Context, summary: View, details: View) : ViewFlipp
             }
             MotionEvent.ACTION_UP -> if (gesture == Direction.HORIZONTAL) {
                 val dx = event.x - startX
-                if (abs(dx) > 3 * slop) showPage(if (dx < 0) 1 else 0)
+                if (abs(dx) > 3 * slop) showPage(displayedChild + if (dx < 0) 1 else -1)
                 return true
             }
         }
@@ -68,23 +69,25 @@ class RecordingPages(context: Context, summary: View, details: View) : ViewFlipp
         return true
     }
 
+    val showingDetails get() = displayedChild == childCount - 1
+
     private fun showPage(page: Int) {
-        if (displayedChild == page) return
-        onPageChanged(page)
+        if (page !in 0 until childCount || displayedChild == page) return
         displayedChild = page
+        onPageChanged()
     }
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         info.isScrollable = true
-        info.addAction(if (displayedChild == 0) AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD
-            else AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        if (!showingDetails) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (displayedChild > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
     }
 
     override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
         when {
-            action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD && displayedChild == 0 -> showPage(1)
-            action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD && displayedChild == 1 -> showPage(0)
+            action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD && !showingDetails -> showPage(displayedChild + 1)
+            action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD && displayedChild > 0 -> showPage(displayedChild - 1)
             else -> return super.performAccessibilityAction(action, arguments)
         }
         return true
