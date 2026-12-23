@@ -5,6 +5,8 @@ import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import android.util.TypedValue
 import android.view.Gravity
@@ -102,10 +104,28 @@ class LiveStats(context: Context) : LinearLayout(context) {
                 value.textSize = 30f
             }
             value.text = SpannableString(reading).apply {
-                setSpan(RelativeSizeSpan(0.55f), formatted.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val slash = reading.indexOf('/')
+                val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                if (slash < 0) {
+                    setSpan(RelativeSizeSpan(0.55f), formatted.length, length, flags)
+                } else {
+                    setSpan(RatePart(0.42f), formatted.length, slash, flags)
+                    setSpan(RelativeSizeSpan(0.9f), slash, slash + 1, flags)
+                    setSpan(RatePart(0f), slash + 1, length, flags)
+                }
             }
         }
     }
+}
+
+/** Keep the fraction aligned to the digits as the readout auto-sizes. */
+private class RatePart(private val rise: Float) : MetricAffectingSpan() {
+    override fun updateMeasureState(paint: TextPaint) {
+        paint.baselineShift -= (paint.textSize * rise).toInt()
+        paint.textSize *= 0.38f
+    }
+
+    override fun updateDrawState(paint: TextPaint) = updateMeasureState(paint)
 }
 
 internal fun formatLiveValue(value: Float, decimals: Int): String =

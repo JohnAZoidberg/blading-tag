@@ -47,6 +47,7 @@ Plain Android SDK, no AndroidX or other dependencies, minSdk 33 (Android 13).
    to the available space for heart rate, current speed,
    total distance, cadence and current elevation, depending on the sensors
    enabled. Each live reading shows its unit in smaller text beside the number.
+   In units like km/h, the km sits higher than the h to save horizontal space.
    Current elevation is hidden for skating. The notification shows
    rate, speed and distance too. See [Live push rate](#live-push-rate).
 4. Swipe left for recording details and right to return to the readouts.
