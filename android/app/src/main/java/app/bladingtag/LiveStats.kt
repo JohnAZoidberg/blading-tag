@@ -109,9 +109,9 @@ class LiveStats(context: Context) : LinearLayout(context) {
                 if (slash < 0) {
                     setSpan(RelativeSizeSpan(0.55f), formatted.length, length, flags)
                 } else {
-                    setSpan(RatePart(0.42f), formatted.length, slash, flags)
-                    setSpan(RelativeSizeSpan(0.9f), slash, slash + 1, flags)
-                    setSpan(RatePart(0f), slash + 1, length, flags)
+                    setSpan(RatePart(0.47f), formatted.length, slash, flags)
+                    setSpan(RatePart(0.13f, 0.62f), slash, slash + 1, flags)
+                    setSpan(RatePart(-0.06f), slash + 1, length, flags)
                 }
             }
         }
@@ -119,10 +119,10 @@ class LiveStats(context: Context) : LinearLayout(context) {
 }
 
 /** Keep the fraction aligned to the digits as the readout auto-sizes. */
-private class RatePart(private val rise: Float) : MetricAffectingSpan() {
+private class RatePart(private val rise: Float, private val scale: Float = 0.38f) : MetricAffectingSpan() {
     override fun updateMeasureState(paint: TextPaint) {
         paint.baselineShift -= (paint.textSize * rise).toInt()
-        paint.textSize *= 0.38f
+        paint.textSize *= scale
     }
 
     override fun updateDrawState(paint: TextPaint) = updateMeasureState(paint)
