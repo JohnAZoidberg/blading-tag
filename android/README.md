@@ -287,7 +287,18 @@ Pushing any other new tag to GitHub runs the release unit tests, builds and sign
 `blading-tag.apk`, then publishes it on a GitHub Release with generated notes.
 The tag names the release. The app version still comes from `app/build.gradle.kts`.
 
-Before the first tag, configure two repository Actions secrets. Use a
+For stable phone installs, add https://github.com/JohnAZoidberg/blading-tag
+to Obtainium and exclude prereleases. Install through Obtainium and follow its
+update prompts. The rolling main-build tag is replaced in place, so use the
+Info tab for experimental downloads. Back up sessions before switching from
+a differently signed debug install. See the root README for migration details.
+
+The repository already has signing secrets configured. To restore them, use
+the original local `~/blading-tag.p12` or its secure backup and the two
+`gh secret set` commands below from this repository. Skip key generation.
+Never paste the password into chat or commit the keystore.
+
+For a new app only, before the first tag, configure two repository Actions secrets. Use a
 single-key PKCS12 keystore with the same password for the key and store.
 Keep a secure backup of both so future APKs can update existing installs.
 If you already distribute signed builds, reuse the original signing key.
