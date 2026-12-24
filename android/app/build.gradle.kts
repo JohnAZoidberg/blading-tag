@@ -21,10 +21,10 @@ android {
         minSdk = 33
         targetSdk = 36
         // Keep both channels on the same code so users can return to stable.
-        versionCode = 1
+        versionCode = 2
         buildConfigField("String", "REVISION", "\"$revision\"")
         buildConfigField("long", "BUILD_TIME", "${Instant.now().epochSecond}L")
-        versionName = "0.1.0"
+        versionName = "0.1.2"
     }
 
     buildFeatures {
