@@ -20,7 +20,8 @@ locked phone can use the full app, including session history and settings.
    over to Standby and to **Save and start new session**, and can be changed
    afterwards with **Edit**. The field offers the names typed before for
    that activity. The live cadence unit follows the activity:
-   pushes/min, steps/min or rpm.
+   pushes/min, steps/min or rpm. Live stats show units like km/h and
+   pushes/min as stacked fractions.
 1. Wake the tag by moving the skate. It shows up under **Tags** with its
    state, body location and battery. **Blink** flashes its LED so you can
    tell two tags apart, and **Body location…** stores where the tag is worn

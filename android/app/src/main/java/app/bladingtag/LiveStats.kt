@@ -7,8 +7,6 @@ import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.SpannableString
 import android.text.Spanned
-import android.text.TextPaint
-import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
 import android.util.TypedValue
@@ -121,40 +119,39 @@ class LiveStats(context: Context) : LinearLayout(context) {
                 if (slash < 0) {
                     setSpan(RelativeSizeSpan(0.55f), formatted.length, length, flags)
                 } else {
-                    setSpan(RatePart(0.47f), formatted.length, slash, flags)
-                    setSpan(RateSlash(), slash, slash + 1, flags)
-                    setSpan(RatePart(-0.06f), slash + 1, length, flags)
+                    val fraction = RateFraction(unit.substringBefore('/'), unit.substringAfter('/'))
+                    setSpan(fraction, formatted.length, length, flags)
                 }
             }
         }
     }
 }
 
-/** Keep the fraction aligned to the digits as the readout auto-sizes. */
-private class RatePart(private val rise: Float) : MetricAffectingSpan() {
-    override fun updateMeasureState(paint: TextPaint) {
-        paint.baselineShift -= (paint.textSize * rise).toInt()
-        paint.textSize *= 0.38f
+/** Stack the unit beside the digits while the readout auto-sizes. */
+private class RateFraction(private val above: String, private val below: String) : ReplacementSpan() {
+    private fun unitPaint(paint: Paint) = Paint(paint).apply {
+        textSize *= 0.36f
+        textAlign = Paint.Align.CENTER
     }
 
-    override fun updateDrawState(paint: TextPaint) = updateMeasureState(paint)
-}
+    private fun barWidth(paint: Paint) =
+        maxOf(paint.measureText(above), paint.measureText(below)) + paint.textSize * 0.3f
 
-/** Draw a 45° slash that extends into the space above and below the unit text. */
-private class RateSlash : ReplacementSpan() {
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
-        (paint.textSize * 0.22f).toInt()
+        kotlin.math.ceil(paint.textSize * 0.14f + barWidth(unitPaint(paint))).toInt()
 
     override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int,
                       x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
         val size = paint.textSize
-        val cx = x + getSize(paint, text, start, end, null) / 2f
-        val cy = y - size * 0.35f
-        val half = size * 0.21f
-        val width = paint.strokeWidth
-        paint.strokeWidth = size * 0.055f
-        canvas.drawLine(cx - half, cy + half, cx + half, cy - half, paint)
-        paint.strokeWidth = width
+        val unit = unitPaint(paint)
+        val left = x + size * 0.14f
+        val width = barWidth(unit)
+        val center = left + width / 2
+        val bar = y - size * 0.35f
+        unit.strokeWidth = size * 0.035f
+        canvas.drawText(above, center, bar - size * 0.13f, unit)
+        canvas.drawLine(left, bar, left + width, bar, unit)
+        canvas.drawText(below, center, bar + size * 0.35f, unit)
     }
 }
 
