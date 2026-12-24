@@ -293,6 +293,10 @@ update prompts. The rolling main-build tag is replaced in place, so use the
 Info tab for experimental downloads. Back up sessions before switching from
 a differently signed debug install. See the root README for migration details.
 
+Blading Tag and DianDu share one signing key. Each repository has independent
+Actions secrets. Treat access to either release workflow as access to both
+apps' signing identity. Keep the keystore and password backed up securely.
+
 The repository already has signing secrets configured. To restore them, use
 the original local `~/blading-tag.p12` or its secure backup and the two
 `gh secret set` commands below from this repository. Skip key generation.
