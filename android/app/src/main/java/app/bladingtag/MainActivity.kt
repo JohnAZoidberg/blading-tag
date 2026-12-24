@@ -118,12 +118,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
-        // Debug builds show over the lock screen, so the app can be driven
-        // over adb (`make flash`, input taps, screenshots) without unlocking.
-        if (BuildConfig.DEBUG) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        }
+        // Let skaters check stats without unlocking the phone.
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

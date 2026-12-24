@@ -9,6 +9,10 @@ Plain Android SDK, no AndroidX or other dependencies, minSdk 33 (Android 13).
 
 ## Using it
 
+Leave the app open when you lock your phone to check stats when you wake
+the screen. Opening the app can also wake the screen. Anyone holding the
+locked phone can use the full app, including session history and settings.
+
 0. Pick the **Activity** (Skating, Walking, Cycling) and, if you like, the
    **Skates**, **Shoes** or **Bike**: a name to compare them by later
    (`bladetag compare` on the laptop compares walks by shoes). Both go into
@@ -134,8 +138,7 @@ within 5 % (445 of 445 and 102 of 102).
 Debug builds also list a **Simulated tag**. It produces byte-exact protocol
 packets at 200 Hz (with a sample clock that runs 0.4 % fast and a fake
 stroke pattern at 60-80 pushes/min that drifts slowly), so the app, the session files and the analysis can
-be tested without hardware. Debug builds also show over the lock screen, so
-the phone can be driven over adb without unlocking it.
+be tested without hardware.
 
 ## Building
 
