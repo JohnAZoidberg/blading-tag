@@ -17,7 +17,7 @@ import android.widget.TextView
 
 /** Glanceable values for the sensors enabled in this recording. */
 class LiveStats(context: Context) : LinearLayout(context) {
-    private val elapsed = TextView(context)
+    private val elapsed = Stat("Elapsed time (h:mm)", "hrs")
     private val hint = pageHint("Swipe left for time")
     private val heartRate = Stat("Heart rate", "bpm")
     private val wheel = Stat("Wheel speed", "km/h")
@@ -29,7 +29,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
 
     val timePage = LinearLayout(context).apply {
         setupPage(pageHint("Swipe left for details"), Stat("Local time", value = TextClock(context)),
-            Stat("Elapsed time (h:mm)", value = elapsed), elevationStat)
+            elapsed, elevationStat)
     }
 
     init {
@@ -56,7 +56,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
     fun update(rec: RecorderService.Recording) {
         val minutes = (SystemClock.elapsedRealtimeNanos() - rec.startElapsedNs) / 60_000_000_000L
         val time = "%d:%02d".format(minutes / 60, minutes % 60)
-        if (!time.contentEquals(elapsed.text)) elapsed.text = time
+        elapsed.show(time)
         hint.text = if (rec.stopping) "Stopping…" else "Swipe left for time"
         val unit = RateUnit.of(rec.meta.activity)
         val hrm = rec.heartRateLink
@@ -102,10 +102,13 @@ class LiveStats(context: Context) : LinearLayout(context) {
 
         fun show(enabled: Boolean, number: Float, decimals: Int) {
             visibility = if (enabled) VISIBLE else GONE
-            val formatted = formatLiveValue(number, decimals)
+            show(formatLiveValue(number, decimals), number.isFinite())
+        }
+
+        fun show(formatted: String, available: Boolean = true) {
             val reading = "$formatted\u00a0$unit"
             if (reading.contentEquals(value.text)) return
-            if (number.isFinite()) {
+            if (available) {
                 if (value.autoSizeTextType == TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
                     value.setAutoSizeTextTypeUniformWithConfiguration(1, 700, 1, TypedValue.COMPLEX_UNIT_SP)
                 }

@@ -55,7 +55,7 @@ locked phone can use the full app, including session history and settings.
    The notification shows rate, speed and distance too.
    See [Live push rate](#live-push-rate).
 4. Swipe left once for a large local clock and elapsed time in hours and
-   minutes (h:mm). Current elevation appears only when a fresh GPS fix
+   minutes (e.g. `1:25 hrs`). Current elevation appears only when a fresh GPS fix
    includes altitude. Swipe left again for details. Swipe right to go back
    one page at a time.
    Details include **Save and start new**, **Stop**, session highs, and GPS
