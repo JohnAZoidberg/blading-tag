@@ -48,6 +48,7 @@ has joined; if it shows yellow blips instead, the phone hasn't. See
 5. **Look at the results:** open **Sessions** and tap **View**. Scroll through
    the stats, pinch the timeline to zoom, and drag it to move through time.
    The timeline overlays heart rate, speed, cadence, and elevation when available.
+   Use the checkboxes below the timeline to hide or show each metric and its scale.
    Sessions with GPS fixes also have a **Map** tab for the recorded route.
    The street map uses OpenStreetMap tiles when available. The route remains
    visible as a grid when the street map is unavailable.

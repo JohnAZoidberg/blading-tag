@@ -3,8 +3,8 @@ package app.bladingtag
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.widget.CheckBox
 import android.widget.LinearLayout
-import android.widget.TextView
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -20,7 +20,6 @@ internal class RecordedTimeline(context: Context, private val data: RecordedSess
         independentScales = true
         zoomable = true
         xLabel = { LivePanel.clock(it) }
-        emptyText = "No recorded data"
     }
     private val legend = LinearLayout(context).apply { orientation = VERTICAL }
 
@@ -28,17 +27,27 @@ internal class RecordedTimeline(context: Context, private val data: RecordedSess
         orientation = VERTICAL
         addView(plot, LayoutParams(LayoutParams.MATCH_PARENT, dp(280)).apply { topMargin = dp(8) })
         addView(legend)
-        val lines = mutableListOf<PlotView.Series>()
+        val metrics = mutableListOf<Pair<CheckBox, PlotView.Series>>()
+
+        fun updatePlot() {
+            val visible = metrics.filter { it.first.isChecked }.map { it.second }
+            plot.emptyText = if (metrics.isEmpty()) "No recorded data" else "Select a metric below"
+            plot.set(FloatArray(0), visible, 0f, data.end)
+        }
 
         fun line(label: String, units: String, trace: RecordedSession.Trace, channel: Int,
                  color: Int, range: ClosedFloatingPointRange<Float>) {
-            lines.add(PlotView.Series(label, color, trace.channels[channel], trace.t, range))
-            legend.addView(TextView(context).apply {
+            val series = PlotView.Series(label, color, trace.channels[channel], trace.t, range)
+            val toggle = CheckBox(context).apply {
                 text = "$label ($units)"
                 contentDescription = "$label, scale ${range.start} to ${range.endInclusive} $units"
                 setTextColor(color)
-                setPadding(0, dp(3), 0, dp(3))
-            })
+                minHeight = dp(48)
+                isChecked = true
+                setOnCheckedChangeListener { _, _ -> updatePlot() }
+            }
+            metrics.add(toggle to series)
+            legend.addView(toggle)
         }
 
         fun metric(label: String, units: String, trace: RecordedSession.Trace, channel: Int,
@@ -62,6 +71,6 @@ internal class RecordedTimeline(context: Context, private val data: RecordedSess
         metric("Cadence", data.unit.rate, data.cadence, 0, colors[2], 20f)
         metric("Elevation", "m", data.gps, 1, colors[3], 20f, fit = true)
 
-        plot.set(FloatArray(0), lines, 0f, data.end)
+        updatePlot()
     }
 }
