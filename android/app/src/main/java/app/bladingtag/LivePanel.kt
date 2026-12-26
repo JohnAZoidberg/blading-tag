@@ -162,17 +162,8 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
         distancePerCycle.show(data.distancePerCycle.isFinite(), data.distancePerCycle,
             if (data.unit.perCycle == 1) 2 else 1)
 
-        fun draw(view: PlotView, trace: RecordedSession.Trace, label: String, color: Int = 0, channel: Int = 0) {
-            view.visibility = if (trace.t.isEmpty()) GONE else VISIBLE
-            view.zoomable = true
-            view.emptyText = "No recorded data"
-            view.set(trace.t, listOf(PlotView.Series(label, colors[color], trace.channels[channel])), 0f, data.end)
-        }
-        draw(heartRateTrend, data.heartRate, "bpm", 2)
-        draw(speedTrend, data.gps, "km/h", 1)
-        rateTrend.title = data.unit.title
-        draw(rateTrend, data.cadence, data.unit.rate)
-        draw(elevationTrend, data.gps, "m", channel = 1)
+        listOf(heartRateTrend, speedTrend, rateTrend, elevationTrend).forEach { it.visibility = GONE }
+        scopeBox.addView(RecordedTimeline(context, data))
 
         for ((name, trace) in data.motion) {
             if (trace.t.isEmpty()) continue
