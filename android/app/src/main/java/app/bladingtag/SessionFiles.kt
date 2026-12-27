@@ -294,6 +294,7 @@ class SessionJson(
     val endDetail: String? = null,
     val startUtc: Instant? = null,
     val profile: GearProfile? = null,
+    val review: RideReview = RideReview(),
 ) {
     class Tag(val address: String, val position: String, val simulated: Boolean)
 
@@ -330,7 +331,7 @@ class SessionJson(
                         t.optBoolean("simulated", false) || isSimulatorAddress(address))
                 },
                 notes = o.optString("notes", ""),
-                activity = activity, gear = gear, profile = profile,
+                activity = activity, gear = gear, profile = profile, review = RideReview.read(o),
                 endReason = o.optString("end_reason", "").ifEmpty { null },
                 endDetail = o.optString("end_detail", "").ifEmpty { null },
                 startUtc = try {
@@ -358,9 +359,11 @@ class SessionJson(
          * stays as it is, including ones this app doesn't know.
          */
         fun edit(dir: File, notes: String, positions: Map<String, String>,
-                 activity: ActivityKind? = null, gear: String? = null, profile: GearProfile? = null) {
+                 activity: ActivityKind? = null, gear: String? = null, profile: GearProfile? = null,
+                 review: RideReview? = null) {
             val o = JSONObject(File(dir, "session.json").readText())
             o.put("notes", notes)
+            review?.writeTo(o)
             if (profile != null) {
                 require(profile.activity == activity && profile.name == gear)
                 o.put("gear_profile", profile.json())

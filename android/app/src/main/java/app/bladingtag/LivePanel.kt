@@ -195,6 +195,22 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
             if (data.unit.perCycle == 1) 2 else 1)
 
         listOf(heartRateTrend, speedTrend, rateTrend, elevationTrend).forEach { it.visibility = GONE }
+        data.review?.takeUnless { it == RideReview() }?.let { review ->
+            section("Ride review")
+            review.legs?.let { stat("Leg fatigue", "/10").showText(it.toString(), true) }
+            review.breathing?.let { stat("Breathing difficulty", "/10").showText(it.toString(), true) }
+            review.recovery?.let { stat("Morning recovery", "/10").showText(it.toString(), true) }
+            review.fluidMl?.let { stat("Drinks", "mL").showText(it.toString(), true) }
+            review.temperatureC?.let { stat("Temperature", "°C").show(true, it.toFloat(), 1) }
+            for ((title, value) in listOf("Food before" to review.before, "Food during" to review.during,
+                                         "Comments" to review.comments)) {
+                if (value.isNotEmpty()) scopeBox.addView(TextView(context).apply {
+                    text = "$title · $value"
+                    textSize = 16f
+                    setPadding(0, dp(4), 0, dp(4))
+                })
+            }
+        }
         scopeBox.addView(RecordedTimeline(context, data))
 
         for ((name, trace) in data.motion) {

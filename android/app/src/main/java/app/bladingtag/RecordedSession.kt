@@ -30,6 +30,7 @@ internal class RecordedSession(summary: Sessions.Summary) {
         fun trace() = Trace(times.copyOf(size), Array(count) { values[it].copyOf(size) })
     }
 
+    val review = summary.json?.takeIf { it.activity == ActivityKind.CYCLING }?.review
     val totals = Trend()
     val route = mutableListOf<Point>()
     val gps: Trace

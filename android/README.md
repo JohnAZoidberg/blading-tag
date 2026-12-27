@@ -103,6 +103,14 @@ locked phone can use the full app, including session history and settings.
    (`"simulated": true` in session.json), so they aren't mistaken for real
    activities.
 
+   For cycling, **Sessions → Edit → Ride review** lets you log leg fatigue
+   and breathing difficulty separately (1 easiest, 10 hardest), food before
+   and during the ride including stops, total drinks in mL, temperature in °C
+   and comments. Return the next morning to rate recovery (1 exhausted,
+   10 fully recovered). Everything is optional. Choose **Unset** or clear
+   text to remove an answer. The review appears in recorded stats and travels
+   with the recording when you share it, even if you later change activity.
+
 If the link drops mid-session, the app reconnects as soon as the tag is back
 in range. The tag buffers in the meantime (PROTOCOL.md §1.9). If the tag is
 found READY after a reconnect (for example it rebooted, or was gone for more

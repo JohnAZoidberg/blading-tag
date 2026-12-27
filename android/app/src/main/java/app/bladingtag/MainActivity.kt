@@ -1276,12 +1276,15 @@ class MainActivity : Activity() {
         box.addView(gear)
         val picker = gearSettings.Picker(remember = false)
         box.addView(picker)
+        val reviewForm = RideReviewForm(this, json.review)
+        box.addView(reviewForm, lp(dp(12)))
         val original = if (json.activity.hasProfiles && json.gear.isNotBlank())
             json.profile ?: GearProfile(json.activity, json.gear) else null
         var shown: ActivityKind? = null
         fun showGear(a: ActivityKind) {
             if (shown == a) return
             shown = a
+            reviewForm.visibility = if (a == ActivityKind.CYCLING) View.VISIBLE else View.GONE
             gear.visibility = if (a.hasProfiles) View.GONE else View.VISIBLE
             picker.show(a, original?.takeIf { it.activity == a })
             gear.setText(if (a == json.activity) json.gear else "")
@@ -1311,27 +1314,30 @@ class MainActivity : Activity() {
             box.addView(spinner)
             t to spinner
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(s.dir.name)
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Save") { _, _ ->
-                val notes = field.text.toString().trim()
-                val feet = choices.associate { (t, spinner) ->
-                    t.address to locations[spinner.selectedItemPosition].name
-                }
-                val activity = activities[activitySpinner.selectedItemPosition]
-                val gearName = if (activity.hasProfiles) picker.current?.name.orEmpty() else gear.text.toString().trim()
-                // Leave the original JSON untouched for notes-only edits, including legacy sessions.
-                val profile = picker.current?.takeUnless { it == original }
-                if (activity == ActivityKind.WALKING && gearName.isNotEmpty()) rememberGear(activity, gearName, asLast = false)
-                io.execute {
-                    val r = runCatching { SessionJson.edit(s.dir, notes, feet, activity, gearName, profile) }
-                    ui.post { r.onFailure { toast("Saving failed: ${it.message}") } }
-                    refreshSessions()
-                }
-            }
+            .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
             .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val review = if (reviewForm.visibility == View.VISIBLE) reviewForm.read() ?: return@setOnClickListener else null
+            val notes = field.text.toString().trim()
+            val feet = choices.associate { (t, spinner) ->
+                t.address to locations[spinner.selectedItemPosition].name
+            }
+            val activity = activities[activitySpinner.selectedItemPosition]
+            val gearName = if (activity.hasProfiles) picker.current?.name.orEmpty() else gear.text.toString().trim()
+            // Leave the original JSON untouched for notes-only edits, including legacy sessions.
+            val profile = picker.current?.takeUnless { it == original }
+            if (activity == ActivityKind.WALKING && gearName.isNotEmpty()) rememberGear(activity, gearName, asLast = false)
+            io.execute {
+                val r = runCatching { SessionJson.edit(s.dir, notes, feet, activity, gearName, profile, review) }
+                ui.post { r.onFailure { toast("Saving failed: ${it.message}") } }
+                refreshSessions()
+            }
+            dialog.dismiss()
+        }
     }
 
     private fun confirmDelete(s: Sessions.Summary) {

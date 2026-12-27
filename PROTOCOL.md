@@ -408,6 +408,13 @@ wall-clock time.
   For skating, optional `wheel_diameter_mm` and `wheels_per_skate` are integers.
   Editing this snapshot leaves `cycling.wheel_mm` (the calibration used
   during recording) unchanged.
+- Optional `ride_review` holds self-reported data for a finished ride.
+  All keys are optional. Integer scores run from 1 to 10 for `leg_fatigue`
+  (fresh to exhausted), `breathing_difficulty` (easy to very hard) and
+  `morning_recovery` (exhausted to fully recovered the following morning).
+  `food_before`, `food_during` (including stops) and `comments` are text.
+  `fluid_ml` is a nonnegative integer total and `temperature_c` a number.
+  Omit unanswered fields. Zero drinks or zero degrees are valid answers.
 - `end_elapsed_ns` is missing (or `null`) while recording, and in a session
   whose recorder died before it could save the end.
 - `end_reason` says why the session ended; missing means not known
