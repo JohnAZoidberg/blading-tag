@@ -37,6 +37,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import java.time.LocalDateTime
@@ -95,14 +96,14 @@ class MainActivity : Activity() {
     private lateinit var wheelSize: Button
     private val cyclingDevices = mutableMapOf<String, Pair<Long, String>>()
     private fun cyclingEnabled() = prefs().getBoolean("record_cycling", false)
-    private lateinit var hrmBox: CheckBox
+    private lateinit var hrmBox: Switch
     private lateinit var hrmPicker: Button
     private lateinit var hrmStatus: TextView
     private val hrmSeenAt = LinkedHashMap<String, Long>()
     private val hrmDevices = LinkedHashMap<String, String>()
-    private lateinit var useTagsBox: CheckBox
-    private lateinit var gpsBox: CheckBox
-    private lateinit var activityGroup: RadioGroup
+    private lateinit var useTagsBox: Switch
+    private lateinit var gpsBox: Switch
+    private lateinit var activityName: TextView
     private lateinit var gearSettings: GearSettings
     private lateinit var profilePicker: GearSettings.Picker
     private lateinit var gearLabel: TextView
@@ -129,7 +130,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(20), dp(20), dp(20))
         }
 
-        notice = TextView(this).apply { textSize = 15f; setTextColor(COLOR_BAD) }
+        notice = TextView(this).apply { textSize = 15f; setTextColor(getColor(R.color.warning)) }
         noticeButton = Button(this)
         root.addView(notice, lp(dp(12)))
         root.addView(noticeButton, lp(dp(4)))
@@ -160,6 +161,7 @@ class MainActivity : Activity() {
             toast("Saved. Recording a new session")
         }
         recordingAction("Stop") { RecorderService.stop(this@MainActivity) }.apply {
+            setTextColor(getColor(R.color.warning))
             (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
         }
         Sharing.init(this)
@@ -181,7 +183,7 @@ class MainActivity : Activity() {
                 "• red blip every second: buffer full, data is being lost\n" +
                 "To stop, hold the button for 2 seconds until it flashes red, then release. Short presses while recording do nothing. The phone then waits for the next press."
             textSize = 14f
-            alpha = 0.7f
+            setTextColor(getColor(R.color.muted))
         }, lp(dp(8)))
         standbyBox.addView(Button(this).apply {
             text = "Leave standby"
@@ -194,27 +196,30 @@ class MainActivity : Activity() {
 
         // While idle
         tagsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tagsBox.addView(heading("Activity"))
-        activityGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        for (a in ActivityKind.PICKABLE) {
-            activityGroup.addView(RadioButton(this).apply {
-                id = View.generateViewId()
-                tag = a
-                text = a.label
-                textSize = 15f
-            })
-        }
         val picked = pickedActivity()
-        for (i in 0 until activityGroup.childCount) {
-            val b = activityGroup.getChildAt(i) as RadioButton
-            if (b.tag == picked) b.isChecked = true
-        }
-        activityGroup.setOnCheckedChangeListener { g, id ->
-            val a = g.findViewById<RadioButton>(id)?.tag as? ActivityKind ?: return@setOnCheckedChangeListener
-            prefs().edit().putString(PREF_ACTIVITY, a.key).apply()
-            showActivity(a)
-        }
-        tagsBox.addView(activityGroup, lp(dp(4)))
+        tagsBox.addView(section("Activity"))
+        activityName = heading(picked.label).apply { textSize = 40f }
+        tagsBox.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(activityName, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@MainActivity).apply {
+                text = "Change"
+                contentDescription = "Change activity"
+                setOnClickListener {
+                    val choices = ActivityKind.PICKABLE
+                    AlertDialog.Builder(this@MainActivity).setTitle("Activity")
+                        .setSingleChoiceItems(choices.map { it.label }.toTypedArray(),
+                            choices.indexOf(pickedActivity())) { dialog, index ->
+                            val choice = choices[index]
+                            if (choice != pickedActivity()) {
+                                prefs().edit().putString(PREF_ACTIVITY, choice.key).apply()
+                                showActivity(choice)
+                            }
+                            dialog.dismiss()
+                        }.show()
+                }
+            })
+        })
         gearLabel = TextView(this).apply { textSize = 15f }
         tagsBox.addView(gearLabel, lp(dp(8)))
         gearField = gearField("")
@@ -223,27 +228,31 @@ class MainActivity : Activity() {
         profilePicker = gearSettings.Picker(remember = true)
         tagsBox.addView(profilePicker)
 
-        tagsBox.addView(heading("Tags"), lp(dp(20)))
-        useTagsBox = CheckBox(this).apply {
-            text = "Connect to tags"
-            textSize = 15f
+        tagsBox.addView(section("Sensors"), lp(dp(16)))
+        val sensors = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.panel)
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+        }
+        tagsBox.addView(sensors, lp(dp(8)))
+        useTagsBox = sensorSwitch().apply {
+            text = "Tags"
             isChecked = prefs().getBoolean("record_tags", true)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("record_tags", on).apply()
-                showActivity(pickedActivity())
+                showTagOptions(pickedActivity())
                 refresh()
             }
         }
-        tagsBox.addView(useTagsBox, lp(dp(4)))
+        sensors.addView(useTagsBox, lp(dp(4)))
         tagsHint = TextView(this).apply {
             textSize = 14f
-            alpha = 0.7f
+            setTextColor(getColor(R.color.muted))
         }
-        tagsBox.addView(tagsHint, lp(dp(4)))
+        sensors.addView(tagsHint, lp(dp(4)))
         tagList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tagsBox.addView(tagList, lp(dp(8)))
-        gpsBox = CheckBox(this).apply {
-            textSize = 15f
+        sensors.addView(tagList)
+        gpsBox = sensorSwitch().apply {
             isEnabled = hasGpsHardware()
             isChecked = isEnabled && prefs().getBoolean(PREF_GPS, true)
             setOnCheckedChangeListener { _, on ->
@@ -251,7 +260,7 @@ class MainActivity : Activity() {
                 if (on && !hasLocation()) requestPermissions(arrayOf(LOCATION), REQ_PERMISSIONS)
             }
         }
-        tagsBox.addView(gpsBox, lp(dp(8)))
+        sensors.addView(gpsBox)
         cyclingPicker = Button(this).apply {
             isAllCaps = false
             setOnClickListener {
@@ -267,7 +276,7 @@ class MainActivity : Activity() {
                     }.setNegativeButton("Cancel", null).show()
             }
         }
-        tagsBox.addView(cyclingPicker)
+
         wheelSize = Button(this).apply {
             isAllCaps = false
             setOnClickListener {
@@ -285,17 +294,16 @@ class MainActivity : Activity() {
                     }.setNegativeButton("Cancel", null).show()
             }
         }
-        tagsBox.addView(wheelSize)
-        hrmBox = CheckBox(this).apply {
-            text = "Connect to heart-rate monitor"
-            textSize = 15f
+
+        hrmBox = sensorSwitch().apply {
+            text = "Heart-rate monitor"
             isChecked = prefs().getBoolean("record_hrm", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("record_hrm", on).apply()
                 hrmPicker.visibility = if (on) View.VISIBLE else View.GONE
             }
         }
-        tagsBox.addView(hrmBox, lp(dp(4)))
+        sensors.addView(hrmBox, lp(dp(4)))
         hrmPicker = Button(this).apply {
             isAllCaps = false
             visibility = if (hrmBox.isChecked) View.VISIBLE else View.GONE
@@ -311,29 +319,36 @@ class MainActivity : Activity() {
                     }.setNegativeButton("Cancel", null).show()
             }
         }
-        tagsBox.addView(hrmPicker)
+        sensors.addView(hrmPicker)
         hrmStatus = TextView(this).apply { textSize = 15f }
-        tagsBox.addView(hrmStatus, lp(dp(4)))
+        sensors.addView(hrmStatus, lp(dp(4)))
+        sensors.addView(cyclingPicker)
+        sensors.addView(wheelSize)
         startButton = Button(this).apply {
             text = "Start recording"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            minHeight = dp(60)
+            setBackgroundResource(R.drawable.start)
+            setTextColor(getColorStateList(R.color.start_text))
             setOnClickListener { startRecording() }
         }
-        tagsBox.addView(startButton, lp(dp(12)))
         startHint = TextView(this).apply {
             textSize = 14f
-            alpha = 0.7f
+            setTextColor(getColor(R.color.muted))
         }
-        tagsBox.addView(startHint, lp(dp(4)))
+        startHint.gravity = Gravity.CENTER
+        tagsBox.addView(startHint, lp(dp(16)))
+        tagsBox.addView(startButton, lp(dp(10)))
         standbyButton = Button(this).apply {
-            text = "Standby: start with the tag's button"
+            text = "Standby with tag button"
             setOnClickListener { enterStandby() }
         }
-        tagsBox.addView(standbyButton, lp(dp(12)))
+        tagsBox.addView(standbyButton, lp(dp(4)))
         standbyHint = TextView(this).apply {
-            text = "Put the phone away. Pressing a ticked tag's button starts recording " +
-                "from all ticked tags, pressing it again stops."
+            text = "Press a selected tag’s button to start. Hold for 2 seconds to stop."
             textSize = 14f
-            alpha = 0.7f
+            setTextColor(getColor(R.color.muted))
         }
         tagsBox.addView(standbyHint, lp(dp(4)))
         root.addView(tagsBox, lp(dp(8)))
@@ -352,9 +367,10 @@ class MainActivity : Activity() {
         val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         appTitle = TextView(this).apply {
             text = getString(R.string.app_name)
-            textSize = 28f
+            setTextColor(getColor(R.color.ink))
+            textSize = 30f
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(20), dp(16), dp(20), dp(8))
+            setPadding(dp(20), dp(8), dp(20), dp(4))
         }
         shell.addView(appTitle)
         navigationTabs = RadioGroup(this).apply {
@@ -389,6 +405,7 @@ class MainActivity : Activity() {
             gearSettings.page.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
             infoScroll.visibility = if (page == Page.INFO) View.VISIBLE else View.GONE
             tabs.forEach { (tab, target) ->
+                tab.setTextColor(getColor(if (page == target) R.color.accent else R.color.muted))
                 tab.setTypeface(null, if (page == target) Typeface.BOLD else Typeface.NORMAL)
             }
             if (page == Page.SESSIONS) refreshSessions()
@@ -411,9 +428,11 @@ class MainActivity : Activity() {
         setContentView(shell)
 
         if (BuildConfig.DEBUG) {
+            if (savedInstanceState?.getBoolean("simulated_selected") == true) selected.add(SimulatedTag.ADDRESS)
             found[SimulatedTag.ADDRESS] = Found(SimulatedTag.ADDRESS, "Simulated tag (debug build)")
         }
         showActivity(picked)
+        savedInstanceState?.getString("shoe_input")?.let { gearField.setText(it, false) }
     }
 
     /** Recording continues while the user slides or cancels this dialog. */
@@ -472,19 +491,19 @@ class MainActivity : Activity() {
 
     /** Wording and gear field for the picked activity. */
     private fun showActivity(a: ActivityKind) {
+        activityName.text = a.label
         gearLabel.text = "${a.gear} (optional)"
         profilePicker.show(a)
         gearField.visibility = if (a.hasProfiles) View.GONE else View.VISIBLE
         gearField.hint = a.gearHint
         gearField.setText(prefs().getString(PREF_GEAR + a.key, ""))
         gearField.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, gearNames(a)))
-        tagsHint.text = "Move the ${a.moving} to wake the tag. Tick one tag, or two (one per foot)."
-        gpsBox.text = if (!gpsBox.isEnabled) "Record GPS (no GPS receiver)"
-        else "Record GPS (speed, " + when (a) {
-            ActivityKind.WALKING -> "to check the stride length)"
-            ActivityKind.CYCLING -> "for distance per crank turn)"
-            else -> "for distance per push)"
-        }
+        gpsBox.text = if (gpsBox.isEnabled) "Record GPS" else "GPS unavailable"
+        showTagOptions(a)
+    }
+
+    private fun showTagOptions(a: ActivityKind) {
+        tagsHint.text = "Move the ${a.moving} to wake it. Select up to two tags."
         startHint.text = if (useTagsBox.isChecked)
             "After starting, stand still for 2 seconds, then ${a.verb}."
         else if (!gpsBox.isEnabled) "Record without tags using a heart-rate monitor."
@@ -515,6 +534,8 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putInt("recording_page", recordingPages.displayedChild)
         outState.putString("page", page.name)
+        outState.putBoolean("simulated_selected", SimulatedTag.ADDRESS in selected)
+        if (!pickedActivity().hasProfiles) outState.putString("shoe_input", gearField.text.toString())
     }
 
     override fun onResume() {
@@ -785,7 +806,7 @@ class MainActivity : Activity() {
         })
         val desc = TextView(this).apply {
             textSize = 14f
-            alpha = 0.75f
+            setTextColor(getColor(R.color.muted))
             setPadding(dp(32), 0, 0, 0)
         }
         rowText[f.address] = desc
@@ -872,8 +893,7 @@ class MainActivity : Activity() {
         RecorderService.start(this, if (useTagsBox.isChecked) selected.toList() else emptyList(), gps = gpsBox.isChecked && hasLocation(), label(),
             hrm = hrmBox.isChecked, hrmAddress = prefs().getString("last_hrm", null))
         if (useTagsBox.isChecked) rememberTags()
-        selected.clear()
-        userPicked = false
+        resetTagSelection()
         ui.postDelayed({ refresh() }, 200)
     }
 
@@ -886,9 +906,16 @@ class MainActivity : Activity() {
         RecorderService.standby(this, tags, gps = gpsBox.isChecked && hasLocation(), label(),
             hrm = hrmBox.isChecked, hrmAddress = prefs().getString("last_hrm", null))
         rememberTags()
+        resetTagSelection()
+        ui.postDelayed({ refresh() }, 200)
+    }
+
+    private fun resetTagSelection() {
         selected.clear()
         userPicked = false
-        ui.postDelayed({ refresh() }, 200)
+        // Rebuild checkboxes even if the same tags are still nearby on return.
+        rowText.clear()
+        tagList.removeAllViews()
     }
 
     /** Prefer the same tags next time, see [autoSelect]. */
@@ -1072,12 +1099,18 @@ class MainActivity : Activity() {
                 val tags = s.tagFiles.size
                 if (tags > 0) add("🦶 $tags ${if (tags == 1) "tag" else "tags"}$feet")
             }
-            val fake = if (s.json?.simulated == true) " · SIMULATED" else ""
+            val fake = "SIMULATED".takeIf { s.json?.simulated == true }
             val what = s.json?.let { labelText(it.activity, it.gear) }?.takeIf { it.isNotEmpty() }
-                ?.let { " · $it" }.orEmpty()
-            sessionList.addView(TextView(this).apply {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.panel)
+                setPadding(dp(14), dp(12), dp(14), dp(4))
+            }
+            sessionList.addView(card, lp(dp(12)))
+            card.addView(heading(started).apply { textSize = 17f })
+            card.addView(TextView(this).apply {
                 text = buildList {
-                    add("$started$fake$what")
+                    listOfNotNull(fake, what).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" · ")) }
                     if (stats.isNotEmpty()) add(stats.joinToString(" · "))
                     if (sensors.isNotEmpty()) add(sensors.joinToString(" · "))
                     add(listOfNotNull("Unfinished".takeIf { d == null }, why, size(s.bytes)).joinToString(" · "))
@@ -1086,7 +1119,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(10), 0, 0)
             })
             s.json?.notes?.takeIf { it.isNotBlank() }?.let { notes ->
-                sessionList.addView(TextView(this).apply {
+                card.addView(TextView(this).apply {
                     text = notes
                     textSize = 14f
                     setTypeface(typeface, Typeface.ITALIC)
@@ -1108,7 +1141,7 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 setOnClickListener { shareDialog(null, s) }
             })
-            sessionList.addView(buttons)
+            card.addView(buttons)
         }
     }
 
@@ -1369,8 +1402,23 @@ class MainActivity : Activity() {
         return ScrollView(this).apply { addView(column) }
     }
 
+    private fun sensorSwitch() = Switch(this).apply {
+        minHeight = dp(48)
+        textSize = 17f
+        typeface = Typeface.DEFAULT_BOLD
+        switchPadding = dp(8)
+    }
+
+    private fun section(title: String) = heading(title.uppercase()).apply {
+        textSize = 13f
+        letterSpacing = 0.1f
+        setTextColor(getColor(R.color.muted))
+        isAccessibilityHeading = true
+    }
+
     private fun heading(t: String) = TextView(this).apply {
         text = t
+        setTextColor(getColor(R.color.ink))
         textSize = 20f
         typeface = Typeface.DEFAULT_BOLD
     }
@@ -1408,7 +1456,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_PERMISSIONS = 1
         private const val FRAME_MS = 50L
-        private const val COLOR_BAD = 0xFFC62828.toInt()
         private val REQUIRED = arrayOf(
             Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.BLUETOOTH_CONNECT,

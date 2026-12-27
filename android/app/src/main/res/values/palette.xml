@@ -1,0 +1,12 @@
+<resources>
+    <style name="BladeBase" parent="android:style/Theme.Material.Light.NoActionBar"/>
+    <bool name="lightBars">true</bool>
+    <color name="canvas">#F2F6F3</color>
+    <color name="panel">#FFFFFF</color>
+    <color name="ink">#111B18</color>
+    <color name="muted">#485B53</color>
+    <color name="accent">#386600</color>
+    <color name="on_accent">#D9F99D</color>
+    <color name="divider">#D4DFD9</color>
+    <color name="warning">#B32029</color>
+</resources>

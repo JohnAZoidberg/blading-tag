@@ -1,14 +1,11 @@
 package app.bladingtag
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
-import android.text.style.ReplacementSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -18,11 +15,11 @@ import android.widget.TextView
 /** Glanceable values for the sensors enabled in this recording. */
 class LiveStats(context: Context) : LinearLayout(context) {
     private val elapsed = Stat("Elapsed time (h:mm)", "hrs")
-    private val hint = pageHint("Swipe left for time")
+    private val status = pageHint("RECORDING")
     private val heartRate = Stat("Heart rate", "bpm")
     private val wheel = Stat("Wheel speed", "km/h")
     private val crank = Stat("Crank cadence", "rpm")
-    private val speed = Stat("Current speed", "km/h")
+    private val speed = Stat("Current speed", "km/h", highlight = true)
     private val distance = Stat("Total distance", "km")
     private val cadence = Stat("Cadence")
     private val elevationStat = Stat("Current elevation", "m")
@@ -33,31 +30,39 @@ class LiveStats(context: Context) : LinearLayout(context) {
     }
 
     init {
-        setupPage(hint, heartRate, wheel, crank, speed, distance, cadence)
+        setupPage(pageHint("Swipe left for time"), heartRate, wheel, crank, speed, distance, cadence)
     }
 
     private fun pageHint(message: String) = TextView(context).apply {
         text = message
         gravity = Gravity.END
         textSize = 14f
-        alpha = 0.75f
+        setTextColor(context.getColor(R.color.muted))
     }
 
     private fun LinearLayout.setupPage(header: TextView, vararg readings: Stat) {
         orientation = VERTICAL
-        val inset = (8 * resources.displayMetrics.density).toInt()
+        val inset = (20 * resources.displayMetrics.density).toInt()
         setPadding(inset, inset / 2, inset, inset / 2)
-        addView(header)
+        addView(LinearLayout(context).apply {
+            if (this@setupPage === this@LiveStats) {
+                status.typeface = Typeface.DEFAULT_BOLD
+                status.setTextColor(context.getColor(R.color.accent))
+                addView(status)
+            }
+            addView(header, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        })
         for (stat in readings) {
             addView(stat, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
     }
 
     fun update(rec: RecorderService.Recording) {
-        val minutes = (SystemClock.elapsedRealtimeNanos() - rec.startElapsedNs) / 60_000_000_000L
+        val seconds = (SystemClock.elapsedRealtimeNanos() - rec.startElapsedNs) / 1_000_000_000L
+        val minutes = seconds / 60
         val time = "%d:%02d".format(minutes / 60, minutes % 60)
         elapsed.show(time)
-        hint.text = if (rec.stopping) "Stopping…" else "Swipe left for time"
+        status.text = if (rec.stopping) "Stopping…" else "REC   $time:%02d".format(seconds % 60)
         val unit = RateUnit.of(rec.meta.activity)
         val hrm = rec.heartRateLink
         heartRate.show(hrm != null, hrm?.liveBpm() ?: Float.NaN, 0)
@@ -77,27 +82,37 @@ class LiveStats(context: Context) : LinearLayout(context) {
     private inner class Stat(
         caption: String,
         var unit: String = "",
-        private val value: TextView = TextView(this@LiveStats.context)
+        private val value: TextView = TextView(this@LiveStats.context),
+        highlight: Boolean = false
     ) : LinearLayout(this@LiveStats.context) {
         private val label = TextView(context).apply {
-            text = caption
-            textSize = 15f
-            alpha = 0.75f
-            gravity = Gravity.CENTER
+            text = caption.uppercase()
+            letterSpacing = 0.09f
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(context.getColor(R.color.muted))
             includeFontPadding = false
         }
         init {
             value.apply {
-                typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+                typeface = Typeface.create(Typeface.DEFAULT, 800, false)
                 fontFeatureSettings = "tnum"
                 includeFontPadding = false
-                gravity = Gravity.CENTER
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setTextColor(context.getColor(if (highlight) R.color.accent else R.color.ink))
                 maxLines = 1
                 setAutoSizeTextTypeUniformWithConfiguration(1, 700, 1, TypedValue.COMPLEX_UNIT_SP)
             }
             orientation = VERTICAL
-            addView(value, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+            val gap = (10 * resources.displayMetrics.density).toInt()
+            addView(android.view.View(context).apply {
+                setBackgroundColor(context.getColor(R.color.divider))
+            }, LayoutParams(LayoutParams.MATCH_PARENT, maxOf(1, gap / 10)).apply {
+                topMargin = gap
+                bottomMargin = gap
+            })
             addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            addView(value, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
 
         fun show(enabled: Boolean, number: Float, decimals: Int) {
@@ -117,44 +132,10 @@ class LiveStats(context: Context) : LinearLayout(context) {
                 value.textSize = 30f
             }
             value.text = SpannableString(reading).apply {
-                val slash = reading.indexOf('/')
-                val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                if (slash < 0) {
-                    setSpan(RelativeSizeSpan(0.55f), formatted.length, length, flags)
-                } else {
-                    val fraction = RateFraction(unit.substringBefore('/'), unit.substringAfter('/'))
-                    setSpan(fraction, formatted.length, length, flags)
-                }
+                val scale = if (!available) 0.65f else if (unit.length > 5) 0.19f else 0.26f
+                setSpan(RelativeSizeSpan(scale), formatted.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-    }
-}
-
-/** Stack the unit beside the digits while the readout auto-sizes. */
-private class RateFraction(private val above: String, private val below: String) : ReplacementSpan() {
-    private fun unitPaint(paint: Paint) = Paint(paint).apply {
-        textSize *= 0.36f
-        textAlign = Paint.Align.CENTER
-    }
-
-    private fun barWidth(paint: Paint) =
-        maxOf(paint.measureText(above), paint.measureText(below)) + paint.textSize * 0.3f
-
-    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
-        kotlin.math.ceil(paint.textSize * 0.14f + barWidth(unitPaint(paint))).toInt()
-
-    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int,
-                      x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        val size = paint.textSize
-        val unit = unitPaint(paint)
-        val left = x + size * 0.14f
-        val width = barWidth(unit)
-        val center = left + width / 2
-        val bar = y - size * 0.35f
-        unit.strokeWidth = size * 0.035f
-        canvas.drawText(above, center, bar - size * 0.13f, unit)
-        canvas.drawLine(left, bar, left + width, bar, unit)
-        canvas.drawText(below, center, bar + size * 0.35f, unit)
     }
 }
 

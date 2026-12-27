@@ -9,11 +9,14 @@ Plain Android SDK, no AndroidX or other dependencies, minSdk 33 (Android 13).
 
 ## Using it
 
+The app follows Android’s light or dark theme. You can switch themes during a recording.
+
 Leave the app open when you lock your phone to check stats when you wake
 the screen. Opening the app can also wake the screen. Anyone holding the
 locked phone can use the full app, including session history and settings.
 
-0. Pick the **Activity** (Skating, Walking, Cycling) and, if you like, the
+0. Tap **Change** next to the activity to pick Skating, Walking or Cycling.
+   Optionally select the
    **Skates**, **Shoes** or **Bike**: a name to compare them by later
    (`bladetag compare` on the laptop compares walks by shoes). Both go into
    session.json (`activity`, `gear`), are remembered for next time, carry
@@ -22,8 +25,7 @@ locked phone can use the full app, including session history and settings.
    dropdown, tap **Add** to create one, or choose **None**. Walking keeps
    the free-text shoe field with previous names as suggestions.
    The live cadence unit follows the activity:
-   pushes/min, steps/min or rpm. Live stats show units like km/h and
-   pushes/min as stacked fractions.
+   pushes/min, steps/min or rpm.
 1. Wake the tag by moving the skate. It shows up under **Tags** with its
    state, body location and battery. **Blink** flashes its LED so you can
    tell two tags apart, and **Body location…** stores where the tag is worn
@@ -33,7 +35,7 @@ locked phone can use the full app, including session history and settings.
    **Sleep** puts a tag that isn't recording into System OFF. It stops
    advertising and drops off the list until moving the tag or pressing its
    button wakes it (see [../firmware/README.md](../firmware/README.md#power-states-status)).
-2. **Connect to tags** is optional and remembered. Turn it off to record
+2. **Tags** is optional and remembered. Turn it off to record
    using phone GPS, a cycling sensor or a heart-rate monitor. No tag connection
    is attempted and tag cadence and motion charts are hidden. Save/start-new and Stop
    work as usual, and the session has an empty `tags` list. Standby still
@@ -54,7 +56,7 @@ locked phone can use the full app, including session history and settings.
    sizes its readouts to the available space for heart rate, speed, distance
    and cadence, depending on the sensors enabled. Each live reading shows
    its unit in smaller text beside the number.
-   In units like km/h, the km sits higher than the h to save horizontal space.
+   The header shows elapsed time (h:mm:ss). GPS speed is highlighted in green.
    The notification shows rate, speed and distance too.
    See [Live push rate](#live-push-rate).
 4. Swipe left once for a large local clock and elapsed time in hours and
@@ -238,7 +240,7 @@ Magene Utility and disconnect it there before recording.
    the wheel travels in one full turn. A selected bike's circumference takes
    precedence. If unspecified, the Home screen offers a separate setting
    that defaults to 2105 mm. Cadence mode ignores this setting.
-3. Start recording. Turn off **Connect to tags** if riding without a tag.
+3. Start recording. Turn off **Tags** if riding without a tag.
    Wheel speed (km/h) or crank cadence (rpm) appears after two distinct events.
    Swipe left twice for connection status. Recording continues if the sensor is absent.
 
@@ -261,7 +263,7 @@ ratios and show time in each gear.
 
 ### Optional BLE heart-rate monitor
 
-Tick **Connect to heart-rate monitor** before Start or Standby. Use the button
+Turn on **Heart-rate monitor** before Start or Standby. Use the button
 below it to choose a discovered standard BLE HRM, or let the app use the first
 available one. Before starting, the screen shows whether the selected monitor
 (or any HRM in Automatic mode) has advertised within the last 15 seconds.

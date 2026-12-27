@@ -1,0 +1,17 @@
+<resources>
+    <style name="BladeTheme" parent="BladeBase">
+        <item name="android:windowBackground">@color/canvas</item>
+        <item name="android:colorBackground">@color/canvas</item>
+        <item name="android:windowLightStatusBar">@bool/lightBars</item>
+        <item name="android:windowLightNavigationBar">@bool/lightBars</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:buttonStyle">@style/BladeButton</item>
+    </style>
+    <style name="BladeButton" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/action</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+</resources>
