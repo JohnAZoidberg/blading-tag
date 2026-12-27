@@ -17,6 +17,7 @@ data class GearProfile(
     val tireSize: String? = null,
     val rearSpeeds: Int? = null,
     val cassetteRange: IntRange? = null,
+    val cassetteModel: String? = null,
 ) {
     init {
         require(activity.hasProfiles && name.isNotBlank()) { "Enter a name." }
@@ -39,6 +40,7 @@ data class GearProfile(
         tireSize,
         circumferenceMm?.let { "$it mm circumference" },
         chainrings.takeIf { it.isNotEmpty() }?.let { "${it.joinToString("/")}T front" },
+        cassetteModel,
         sprockets.takeIf { it.isNotEmpty() }?.let {
             if (it.size == 1) "${it.single()}T rear" else "${it.min()}–${it.max()}T · ${it.size}-speed"
         },
@@ -55,6 +57,7 @@ data class GearProfile(
             put("wheel_circumference_mm", circumferenceMm)
             put("tire_size", tireSize)
             put("rear_speeds", rearSpeeds)
+            put("cassette_model", cassetteModel)
             cassetteRange?.let { put("cassette_range", "${it.first}-${it.last}") }
             if (chainrings.isNotEmpty()) put("chainrings", JSONArray(chainrings))
             if (sprockets.isNotEmpty()) put("sprockets", JSONArray(sprockets))
@@ -76,6 +79,7 @@ data class GearProfile(
                 number("wheel_diameter_mm"), number("wheels_per_skate"),
                 tireSize = o.optString("tire_size", "").trim().ifEmpty { null },
                 rearSpeeds = number("rear_speeds"),
+                cassetteModel = o.optString("cassette_model", "").trim().ifEmpty { null },
                 cassetteRange = parseRange(o.optString("cassette_range", "")))
         }
 

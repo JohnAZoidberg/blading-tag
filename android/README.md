@@ -112,7 +112,8 @@ The app remembers your selection separately for cycling and skating. Previous
 bike and skate names are available as profiles. Only the name is required.
 
 - **Bikes** can store tire size, measured wheel circumference in millimetres,
-  front chainring tooth counts (e.g. `50, 34`) and rear speeds. Enter a
+  front chainring tooth counts (e.g. `50, 34`), cassette model and rear
+  speeds. Enter a
   cassette range (e.g. `12–28`) or list each rear sprocket's tooth count
   (e.g. `11, 13, 15, 17, 20, 23, 26, 30`). Leave unknown fields blank.
   The tire label alone does not change wheel speed calibration.

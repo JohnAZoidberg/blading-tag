@@ -8,7 +8,8 @@ import org.junit.Test
 
 class GearProfileTest {
     private val bike = GearProfile(ActivityKind.CYCLING, "Road \"A\"", 2130,
-        GearProfile.parseTeeth("50/34"), GearProfile.parseTeeth("11, 13, 15 18 22 28"))
+        GearProfile.parseTeeth("50/34"), GearProfile.parseTeeth("11, 13, 15 18 22 28"),
+        cassetteModel = "Test cassette")
     private val skates = GearProfile(ActivityKind.SKATING, "Urban", diameterMm = 110, wheelsPerSkate = 3)
 
     @Test fun optionalMeasurementsAndToothCounts() {

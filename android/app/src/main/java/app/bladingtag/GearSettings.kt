@@ -148,6 +148,7 @@ internal class GearSettings(
             else field("Wheel diameter (mm)", old?.diameterMm, "90", true)
         val wheels = if (bike) null else field("Wheels per skate", old?.wheelsPerSkate, "4", true)
         val front = if (bike) field("Front chainrings (teeth)", old?.chainrings?.joinToString(", "), "50, 34") else null
+        val cassette = if (bike) field("Cassette model", old?.cassetteModel, "Make and model") else null
         val speeds = if (bike) field("Rear speeds", old?.rearSpeeds, "10", true) else null
         val rear = if (bike) field("Rear teeth (range or complete list)",
             old?.cassetteRange?.let { "${it.first}–${it.last}" } ?: old?.sprockets?.joinToString(", "),
@@ -181,6 +182,7 @@ internal class GearSettings(
                     GearProfile(a, title, size.number(), GearProfile.parseTeeth(front!!.text.toString()),
                         sprockets = if (range == null) GearProfile.parseTeeth(teeth) else emptyList(),
                         tireSize = tire!!.text.toString().trim().ifEmpty { null },
+                        cassetteModel = cassette?.text?.toString()?.trim()?.ifEmpty { null },
                         rearSpeeds = speeds?.number(), cassetteRange = range)
                 } else GearProfile(a, title, diameterMm = size.number(), wheelsPerSkate = wheels?.number())
             } catch (e: IllegalArgumentException) {
