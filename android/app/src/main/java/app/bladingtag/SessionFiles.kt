@@ -201,6 +201,7 @@ class SessionMeta(
     var activity = ActivityKind.UNKNOWN
     /** The shoes, skates or bike, as typed; "" if not given. */
     var gear = ""
+    var profile: GearProfile? = null
     var heartRateEnabled = false
     var wheelMm: Int? = null
     var cyclingAddress: String? = null
@@ -239,6 +240,7 @@ class SessionMeta(
         sb.append(if (tags.isEmpty()) "],\n" else "\n  ],\n")
         sb.append("  \"notes\": ${q(notes)},\n")
         sb.append("  \"activity\": ${q(activity.key)},\n")
+        profile?.let { sb.append("  \"gear_profile\": ${it.json()},\n") }
         sb.append("  \"gear\": ${q(gear)}\n")
         sb.append("}\n")
         return sb.toString()
@@ -291,6 +293,7 @@ class SessionJson(
     val endReason: String? = null,
     val endDetail: String? = null,
     val startUtc: Instant? = null,
+    val profile: GearProfile? = null,
 ) {
     class Tag(val address: String, val position: String, val simulated: Boolean)
 
@@ -311,6 +314,11 @@ class SessionJson(
             val o = JSONObject(text)
             fun long(key: String) = if (o.isNull(key)) null else o.getLong(key)
             val tags = o.optJSONArray("tags")
+            val activity = ActivityKind.of(o.optString("activity", ""))
+            val gear = o.optString("gear", "").trim()
+            val profile = o.optJSONObject("gear_profile")?.let {
+                runCatching { GearProfile.parse(it) }.getOrNull()
+            }?.takeIf { it.activity == activity && it.name == gear }
             return SessionJson(
                 startElapsedNs = long("start_elapsed_ns"),
                 endElapsedNs = long("end_elapsed_ns"),
@@ -322,8 +330,7 @@ class SessionJson(
                         t.optBoolean("simulated", false) || isSimulatorAddress(address))
                 },
                 notes = o.optString("notes", ""),
-                activity = ActivityKind.of(o.optString("activity", "")),
-                gear = o.optString("gear", "").trim(),
+                activity = activity, gear = gear, profile = profile,
                 endReason = o.optString("end_reason", "").ifEmpty { null },
                 endDetail = o.optString("end_detail", "").ifEmpty { null },
                 startUtc = try {
@@ -351,9 +358,16 @@ class SessionJson(
          * stays as it is, including ones this app doesn't know.
          */
         fun edit(dir: File, notes: String, positions: Map<String, String>,
-                 activity: ActivityKind? = null, gear: String? = null) {
+                 activity: ActivityKind? = null, gear: String? = null, profile: GearProfile? = null) {
             val o = JSONObject(File(dir, "session.json").readText())
             o.put("notes", notes)
+            if (profile != null) {
+                require(profile.activity == activity && profile.name == gear)
+                o.put("gear_profile", profile.json())
+            } else if ((activity != null && activity.key != o.optString("activity")) ||
+                (gear != null && gear.trim() != o.optString("gear"))) {
+                o.remove("gear_profile")
+            }
             activity?.let { o.put("activity", it.key) }
             gear?.let { o.put("gear", it.trim()) }
             val tags = o.optJSONArray("tags")

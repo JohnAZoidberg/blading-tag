@@ -18,8 +18,10 @@ locked phone can use the full app, including session history and settings.
    (`bladetag compare` on the laptop compares walks by shoes). Both go into
    session.json (`activity`, `gear`), are remembered for next time, carry
    over to Standby and to **Save and start new session**, and can be changed
-   afterwards with **Edit**. The field offers the names typed before for
-   that activity. The live cadence unit follows the activity:
+   afterwards with **Edit**. Pick a saved bike or skate profile from the
+   dropdown, tap **Add** to create one, or choose **None**. Walking keeps
+   the free-text shoe field with previous names as suggestions.
+   The live cadence unit follows the activity:
    pushes/min, steps/min or rpm. Live stats show units like km/h and
    pushes/min as stacked fractions.
 1. Wake the tag by moving the skate. It shows up under **Tags** with its
@@ -102,6 +104,24 @@ in range. The tag buffers in the meantime (PROTOCOL.md §1.9). If the tag is
 found READY after a reconnect (for example it rebooted, or was gone for more
 than 5 minutes), the app starts it again rather than lose the rest of a long
 skate. The new `session_id` is visible in the logged Status records.
+
+### Bikes and skates
+
+Open **Settings** to add profiles or tap a profile to edit or delete it.
+The app remembers your selection separately for cycling and skating. Previous
+bike and skate names are available as profiles. Only the name is required.
+
+- **Bikes** can store wheel circumference in millimetres, front chainring
+  tooth counts (e.g. `50, 34`) and the tooth count of each rear sprocket
+  (e.g. `11, 13, 15, 17, 20, 23, 26, 30`). Leave unknown fields blank.
+- **Skates** can store wheel diameter in millimetres and the number of
+  wheels on **one** skate (e.g. 110 mm and 3).
+
+Recordings keep a copy of the selected profile in `session.json`, even if
+you later change or delete the profile. To assign a profile to an existing
+ride or skate, use **Sessions → Edit**. When the saved setup differs from
+your current profiles, the dropdown marks it **(recorded)**. Changing this
+selection leaves the recorded sensor readings and calibration intact.
 
 ### Live route map
 
@@ -205,8 +225,9 @@ Magene Utility and disconnect it there before recording.
    Spin the wheel or crank to wake the sensor. Tap the button again to pick a
    specific nearby sensor if there are several. Choose **Off** to disable it.
 2. For speed mode, set **Wheel circumference** to the distance in millimetres
-   the wheel travels in one full turn. The default is 2105 mm. Cadence mode
-   ignores this setting.
+   the wheel travels in one full turn. A selected bike's circumference takes
+   precedence. If unspecified, the Home screen offers a separate setting
+   that defaults to 2105 mm. Cadence mode ignores this setting.
 3. Start recording. Turn off **Connect to tags** if riding without a tag.
    Wheel speed (km/h) or crank cadence (rpm) appears after two distinct events.
    Swipe left twice for connection status. Recording continues if the sensor is absent.

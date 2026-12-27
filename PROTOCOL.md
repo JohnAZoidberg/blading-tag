@@ -396,6 +396,13 @@ wall-clock time.
   `"Brooks Ghost 15"`; missing or `""` means not given. Readers compare it
   as written, after trimming spaces. Both fields can be changed after
   recording (`bladetag label`, the app's edit dialog).
+- Optional `gear_profile` is a snapshot of the selected equipment. Its
+  `activity` and `name` must match the session's `activity` and `gear`;
+  ignore a mismatched snapshot. For cycling, optional `wheel_circumference_mm`
+  is an integer and `chainrings` and `sprockets` are arrays of tooth counts.
+  For skating, optional `wheel_diameter_mm` and `wheels_per_skate` are integers.
+  Editing this snapshot leaves `cycling.wheel_mm` (the calibration used
+  during recording) unchanged.
 - `end_elapsed_ns` is missing (or `null`) while recording, and in a session
   whose recorder died before it could save the end.
 - `end_reason` says why the session ended; missing means not known

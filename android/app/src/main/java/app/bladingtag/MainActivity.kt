@@ -103,13 +103,15 @@ class MainActivity : Activity() {
     private lateinit var useTagsBox: CheckBox
     private lateinit var gpsBox: CheckBox
     private lateinit var activityGroup: RadioGroup
+    private lateinit var gearSettings: GearSettings
+    private lateinit var profilePicker: GearSettings.Picker
     private lateinit var gearLabel: TextView
     private lateinit var gearField: AutoCompleteTextView
     private lateinit var tagsHint: TextView
     private lateinit var startHint: TextView
     private lateinit var navigationTabs: RadioGroup
     private lateinit var homeTab: RadioButton
-    private enum class Page { HOME, SESSIONS, INFO }
+    private enum class Page { HOME, SESSIONS, SETTINGS, INFO }
     private var page = Page.HOME
     private lateinit var sessionList: LinearLayout
 
@@ -217,6 +219,9 @@ class MainActivity : Activity() {
         tagsBox.addView(gearLabel, lp(dp(8)))
         gearField = gearField("")
         tagsBox.addView(gearField)
+        gearSettings = GearSettings(this, prefs()) { profilePicker.show(pickedActivity()) }
+        profilePicker = gearSettings.Picker(remember = true)
+        tagsBox.addView(profilePicker)
 
         tagsBox.addView(heading("Tags"), lp(dp(20)))
         useTagsBox = CheckBox(this).apply {
@@ -354,7 +359,7 @@ class MainActivity : Activity() {
         shell.addView(appTitle)
         navigationTabs = RadioGroup(this).apply {
             orientation = RadioGroup.HORIZONTAL
-            setPadding(dp(20), 0, dp(20), 0)
+            setPadding(dp(8), 0, dp(8), 0)
         }
         fun tab(label: String) = RadioButton(this).apply {
             id = View.generateViewId()
@@ -362,21 +367,26 @@ class MainActivity : Activity() {
             textSize = 16f
             gravity = Gravity.CENTER
             setButtonDrawable(android.R.color.transparent)
+            setPadding(0, 0, 0, 0)
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             navigationTabs.addView(this, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         homeTab = tab("Home")
         val sessionsTab = tab("Sessions")
+        val settingsTab = tab("Settings")
         val infoTab = tab("Info")
         val infoScroll = infoPage()
         details.addView(Button(this).apply {
             text = "Sessions"
             setOnClickListener { navigationTabs.check(sessionsTab.id) }
         }, 2)
-        val tabs = mapOf(homeTab to Page.HOME, sessionsTab to Page.SESSIONS, infoTab to Page.INFO)
+        val tabs = mapOf(homeTab to Page.HOME, sessionsTab to Page.SESSIONS, settingsTab to Page.SETTINGS, infoTab to Page.INFO)
         navigationTabs.setOnCheckedChangeListener { _, id ->
             page = tabs.entries.first { it.key.id == id }.value
             homeScroll.visibility = if (page == Page.HOME && RecorderService.current == null) View.VISIBLE else View.GONE
             sessionsScroll.visibility = if (page == Page.SESSIONS) View.VISIBLE else View.GONE
+            gearSettings.page.visibility = if (page == Page.SETTINGS) View.VISIBLE else View.GONE
             infoScroll.visibility = if (page == Page.INFO) View.VISIBLE else View.GONE
             tabs.forEach { (tab, target) ->
                 tab.setTypeface(null, if (page == target) Typeface.BOLD else Typeface.NORMAL)
@@ -384,7 +394,7 @@ class MainActivity : Activity() {
             if (page == Page.SESSIONS) refreshSessions()
         }
         shell.addView(navigationTabs)
-        for (scroll in listOf(homeScroll, sessionsScroll, infoScroll)) {
+        for (scroll in listOf(homeScroll, sessionsScroll, gearSettings.page, infoScroll)) {
             shell.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         val savedPage = savedInstanceState?.getString("page") ?: Page.HOME.name
@@ -462,7 +472,9 @@ class MainActivity : Activity() {
 
     /** Wording and gear field for the picked activity. */
     private fun showActivity(a: ActivityKind) {
-        gearLabel.text = "${a.gear} (optional, to compare them later)"
+        gearLabel.text = "${a.gear} (optional)"
+        profilePicker.show(a)
+        gearField.visibility = if (a.hasProfiles) View.GONE else View.VISIBLE
         gearField.hint = a.gearHint
         gearField.setText(prefs().getString(PREF_GEAR + a.key, ""))
         gearField.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, gearNames(a)))
@@ -483,9 +495,13 @@ class MainActivity : Activity() {
         standbyHint.visibility = standbyButton.visibility
     }
 
-    /** The picked activity and the typed gear, remembered for next time. */
+    /** Freeze the selection for the entire recording, including standby. */
     private fun label(): RecorderService.Label {
         val a = pickedActivity()
+        if (a.hasProfiles) {
+            val profile = profilePicker.current
+            return RecorderService.Label(a, profile?.name.orEmpty(), profile)
+        }
         val gear = gearField.text.toString().trim()
         rememberGear(a, gear)
         return RecorderService.Label(a, gear)
@@ -610,7 +626,7 @@ class MainActivity : Activity() {
                 device != null -> "${device.second} nearby · change…"
                 else -> "${pinned ?: "automatic"} · spin sensor to wake"
             }
-            wheelSize.visibility = if (cyclingEnabled()) View.VISIBLE else View.GONE
+            wheelSize.visibility = if (cyclingEnabled() && profilePicker.current?.circumferenceMm == null) View.VISIBLE else View.GONE
             wheelSize.text = "Wheel circumference · ${prefs().getInt("wheel_mm", 2105)} mm (speed only)"
             hrmPicker.text = prefs().getString("last_hrm_name", null)?.let { "HRM: $it · change…" }
                 ?: "HRM: first available · choose…"
@@ -1225,7 +1241,17 @@ class MainActivity : Activity() {
         box.addView(gearTitle, lp(dp(16)))
         val gear = gearField(json.gear)
         box.addView(gear)
+        val picker = gearSettings.Picker(remember = false)
+        box.addView(picker)
+        val original = if (json.activity.hasProfiles && json.gear.isNotBlank())
+            json.profile ?: GearProfile(json.activity, json.gear) else null
+        var shown: ActivityKind? = null
         fun showGear(a: ActivityKind) {
+            if (shown == a) return
+            shown = a
+            gear.visibility = if (a.hasProfiles) View.GONE else View.VISIBLE
+            picker.show(a, original?.takeIf { it.activity == a })
+            gear.setText(if (a == json.activity) json.gear else "")
             gearTitle.text = a.gear
             gear.hint = a.gearHint
             val names = if (a == ActivityKind.UNKNOWN) ActivityKind.PICKABLE.flatMap { gearNames(it) }.distinct()
@@ -1261,10 +1287,12 @@ class MainActivity : Activity() {
                     t.address to locations[spinner.selectedItemPosition].name
                 }
                 val activity = activities[activitySpinner.selectedItemPosition]
-                val gearName = gear.text.toString().trim()
-                if (activity != ActivityKind.UNKNOWN && gearName.isNotEmpty()) rememberGear(activity, gearName, asLast = false)
+                val gearName = if (activity.hasProfiles) picker.current?.name.orEmpty() else gear.text.toString().trim()
+                // Leave the original JSON untouched for notes-only edits, including legacy sessions.
+                val profile = picker.current?.takeUnless { it == original }
+                if (activity == ActivityKind.WALKING && gearName.isNotEmpty()) rememberGear(activity, gearName, asLast = false)
                 io.execute {
-                    val r = runCatching { SessionJson.edit(s.dir, notes, feet, activity, gearName) }
+                    val r = runCatching { SessionJson.edit(s.dir, notes, feet, activity, gearName, profile) }
                     ui.post { r.onFailure { toast("Saving failed: ${it.message}") } }
                     refreshSessions()
                 }

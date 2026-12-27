@@ -77,7 +77,7 @@ class RecorderService : Service(), TagLink.Listener {
     }
 
     /** What a recording is of: session.json "activity" and "gear". */
-    data class Label(val activity: ActivityKind, val gear: String)
+    data class Label(val activity: ActivityKind, val gear: String, val profile: GearProfile? = null)
 
     /** Armed standby: which tags to watch and record, whether to record GPS, and what it'll be. */
     class Standby(val addresses: List<String>, val gps: Boolean, val label: Label, val hrm: Boolean, val hrmAddress: String?)
@@ -113,7 +113,8 @@ class RecorderService : Service(), TagLink.Listener {
     }
 
     private fun label(intent: Intent) =
-        Label(ActivityKind.of(intent.getStringExtra(EXTRA_ACTIVITY)), intent.getStringExtra(EXTRA_GEAR).orEmpty())
+        Label(ActivityKind.of(intent.getStringExtra(EXTRA_ACTIVITY)), intent.getStringExtra(EXTRA_GEAR).orEmpty(),
+            intent.getStringExtra(EXTRA_PROFILE)?.let { GearProfile.parse(org.json.JSONObject(it)) })
 
     /** [wantGps]: the user's choice; GPS also needs the location permission. */
     private fun begin(addresses: List<String>, wantGps: Boolean, label: Label, hrm: Boolean, hrmAddress: String?) {
@@ -135,8 +136,9 @@ class RecorderService : Service(), TagLink.Listener {
             addresses.map { TagMeta(it).apply { simulated = it == SimulatedTag.ADDRESS } })
         meta.activity = label.activity
         meta.gear = label.gear
+        meta.profile = label.profile
         val prefs = getSharedPreferences("bladingtag", MODE_PRIVATE)
-        if (prefs.getBoolean("record_cycling", false)) meta.wheelMm = prefs.getInt("wheel_mm", 2105)
+        if (prefs.getBoolean("record_cycling", false)) meta.wheelMm = label.profile?.circumferenceMm ?: prefs.getInt("wheel_mm", 2105)
         meta.heartRateEnabled = hrm
         writeSessionJson(dir, meta)
 
@@ -401,6 +403,7 @@ class RecorderService : Service(), TagLink.Listener {
                 old.meta.tags.map { it.copy() })
             meta.activity = old.meta.activity
             meta.gear = old.meta.gear
+            meta.profile = old.meta.profile
             meta.wheelMm = old.meta.wheelMm
             meta.cyclingAddress = old.meta.cyclingAddress
             meta.heartRateEnabled = old.meta.heartRateEnabled
@@ -618,6 +621,7 @@ class RecorderService : Service(), TagLink.Listener {
         const val EXTRA_HRM = "hrm"
         const val EXTRA_HRM_ADDRESS = "hrm_address"
         const val EXTRA_ACTIVITY = "activity"
+        private const val EXTRA_PROFILE = "gear_profile"
         const val EXTRA_GEAR = "gear"
         /** ACTION_STOP: the [EndReason], [EndReason.STOP] if not given. */
         const val EXTRA_REASON = "reason"
@@ -679,6 +683,7 @@ class RecorderService : Service(), TagLink.Listener {
                 .putExtra(EXTRA_HRM, hrm)
                 .putExtra(EXTRA_HRM_ADDRESS, hrmAddress)
                 .putExtra(EXTRA_ACTIVITY, label.activity.key)
+                .putExtra(EXTRA_PROFILE, label.profile?.json()?.toString())
                 .putExtra(EXTRA_GEAR, label.gear))
         }
 
@@ -692,6 +697,7 @@ class RecorderService : Service(), TagLink.Listener {
                 .putExtra(EXTRA_HRM, hrm)
                 .putExtra(EXTRA_HRM_ADDRESS, hrmAddress)
                 .putExtra(EXTRA_ACTIVITY, label.activity.key)
+                .putExtra(EXTRA_PROFILE, label.profile?.json()?.toString())
                 .putExtra(EXTRA_GEAR, label.gear))
         }
 
