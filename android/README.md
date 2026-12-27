@@ -255,7 +255,9 @@ Session exports
 include `cycling.csv` with phone elapsed nanoseconds, cumulative revolution
 counts, event times in 1/1024 s ticks, derived readings and raw BLE packets.
 Blank values mean unavailable. The sensor address and wheel circumference
-are in `session.json`. The host cycling report does not use this CSV yet.
+are in `session.json`. The [host cycling report](../host/README.md#crank-cadence-and-gearing)
+uses crank events from this CSV and the saved bike profile to estimate gear
+ratios and show time in each gear.
 
 ### Optional BLE heart-rate monitor
 

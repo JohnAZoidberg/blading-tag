@@ -1,0 +1,377 @@
+<style>
+#drive{--blue:#94cbff;--violet:#d0b7fb;--soft:#2b3c40;font-variant-numeric:tabular-nums}
+#drive h2{margin:5px 0 10px}#drive p{margin:6px 0 12px}#drive button:hover,#drive button[aria-pressed=true]{background:var(--green);color:var(--bg)}
+#drive h3{font-size:15px;margin:12px 0 6px}
+#drive .lead{font-size:clamp(20px,2.1vw,28px);line-height:1.35;margin-bottom:15px;font-weight:600}
+#drive .band{height:14px;background:var(--soft);border-radius:4px;display:flex;overflow:hidden;margin:12px 0}
+#drive .band i{height:100%}
+#drive .key{display:flex;gap:10px 20px;flex-wrap:wrap;font-size:13px}
+#drive .row{display:grid;grid-template-columns:64px 1fr 56px;align-items:center;font-size:13px;gap:8px}
+#drive .row .band{height:9px;margin:8px 0}
+#drive .row span:last-child{text-align:right}
+#drive .ranges{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+#drive .ranges button{font-size:13px;padding:6px 10px}
+#drive .gearbar{height:10px;min-width:80px;margin:0}
+#drive td,#drive th{white-space:nowrap;padding:7px 9px}
+#drive tr{cursor:auto}
+#drive .hot{color:var(--green);background:#203931}
+#drive pre{padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);color:var(--green)}
+#drive .stat{font-size:14px;color:var(--muted)}
+#drive .story{border-left:2px solid #629783;padding-left:14px;margin:14px 0;font-size:14px}
+#drive .story button{font-weight:bold;padding-left:0}
+#drive .story p{margin-bottom:0}
+#drive .top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#drive .top button{font-size:13px}
+#drive canvas{height:332px}
+#drive .link{border:none;background:none;color:var(--green);text-align:left;padding:3px}
+#drive summary{padding:8px 0}
+#drive .panel{scroll-margin-top:10px}
+@media(max-width:600px){#drive canvas{height:265px}#drive .key{gap:6px 12px}#drive .row{grid-template-columns:53px 1fr 50px}}
+</style>
+<div id="drive">
+<section class="panel" id="highlights">
+<div class="eyebrow">01 &nbsp; / &nbsp; Crank sensor</div>
+<h2 id="bike"></h2><p class="muted" id="equipment"></p>
+<div class="grid">
+<div><div id="pedal" class="lead"></div><p id="cadence-summary"></p><p class="stat" id="pedal-peak"></p></div>
+<div><h3>Share of pedaling time by cadence · rpm</h3><div id="rpm-bars"></div></div>
+</div>
+<div id="chapters"><div class="findings" id="stories"></div><h3>Ride highlights</h3>
+<p class="stat">Select a stretch to explore it below. Speed, cadence, heart rate and wheel turns per crank turn are time-weighted medians during pedaling. Grade uses net GPS elevation change over the entire stretch.</p>
+<div class="scroll"><table><thead><tr><th>Stretch</th><th>Start</th><th>Length</th><th>Δ height</th><th>Grade</th><th>km/h</th><th>rpm</th><th>bpm</th><th>Ratio</th></tr></thead><tbody id="sections"></tbody></table></div></div>
+</section>
+<section class="panel" id="inspector">
+<div class="top"><div class="eyebrow">02 &nbsp; / &nbsp; Pedaling in detail</div><button id="csv">Export selected events ↓ CSV</button></div>
+<div class="ranges" id="presets"></div>
+<h2 id="period"></h2><p id="period-stats"></p>
+<p id="shift" class="green"></p>
+<canvas id="detail" aria-label="Aligned speed, cadence and inferred ratio over elapsed ride time"></canvas>
+<div class="readout" id="probe"></div>
+<div id="thirds"><h3>How the selected stretch changed</h3><div class="scroll"><table><thead><tr><th>Time</th><th>Speed · km/h</th><th>Cadence · rpm</th><th>HR · bpm</th><th>Ratio</th><th>Most common match</th></tr></thead><tbody id="change"></tbody></table></div>
+<p id="change-note" class="stat"></p></div>
+<p class="stat">Move over the traces to inspect a crank event. Drag to zoom. Double-click to reset. Gaps can mean coasting, stops or missing readings.</p>
+</section>
+<div id="transmission">
+<section class="panel">
+<div class="eyebrow">03 &nbsp; / &nbsp; Gear estimates</div>
+<h2 id="gear-title"></h2><p id="gear-note"></p>
+<div class="band" id="confidence"></div><div id="confidence-key" class="key"></div>
+<div class="top" style="margin-top:22px"><h3>Speed vs. crank cadence</h3><label>Emphasize <select id="line-select"><option value="-1">All combinations</option></select></label></div>
+<canvas id="fingerprint" aria-label="Steady speed and cadence pairs compared to theoretical gear lines"></canvas>
+<div class="key" id="rings"></div>
+<p class="stat" id="line-hint"></p>
+</section>
+<section class="panel">
+<div class="top"><h2>Time near each ratio</h2><button id="all-gears">Whole ride</button></div>
+<p class="stat" id="gear-period"></p>
+<p class="stat">Each interval counts once toward the nearest ratio. Combinations less than 2.5% apart share a row. Green shows time with just one possible combination. Blue includes multiple candidates, sometimes across rows.</p>
+<div class="scroll"><table><thead><tr><th>Front / rear</th><th>Usage</th><th>Matched</th><th>Unique</th><th>km/h</th><th>rpm</th><th>bpm</th></tr></thead><tbody id="usage"></tbody></table></div>
+<p class="stat">Select a row to highlight its lines above. Speed, cadence and HR are time-weighted medians of matching intervals.</p>
+</section>
+</div>
+<section class="panel">
+<div class="eyebrow">04 &nbsp; / &nbsp; Reliability</div>
+<h2>What changes with wheel size?</h2>
+<div id="sensitivity"><p class="muted">Whole ride · hold GPS and cadence fixed and change the distance per wheel turn by ±1%. The recorder setting may be a default, even on rides with a crank sensor.</p>
+<div class="scroll"><table><thead><tr><th>Rollout</th><th>Time matching a gear</th><th>Lowest gear only</th></tr></thead><tbody id="wheel"></tbody></table></div></div>
+<p id="limits"></p>
+<details><summary>Method, assumptions and reproduction command</summary>
+<p id="method"></p>
+<p>The five-event window needs a central reading and at least four of five ratios within 5% of the window median. Receipt gaps must agree with event durations to within one second. The speed must exceed 4 km/h. One event can cover multiple turns. Each accepted ratio is compared with every chainring divided by every sprocket. Matching uses ±3% of the theoretical ratio. A single match is still an estimate. Overlapping ratios, freewheeling, shifts and GPS errors limit identification.</p>
+<p>Each event is weighted by its sensor duration. Intervals are assigned to the stretch containing their midpoint. A window can straddle the edge. Highlight elevation uses five seconds either side of each endpoint. GPS altitude is noisy, especially for short stretches.</p>
+<pre id="recipe"></pre></details>
+<a href="#along">Explore the linked timeline, route and splits ↓</a>
+</section>
+</div>
+<script>
+function crankPanel(){
+  const C=D.crank, B=C.setup, E=C.events, pairs=B.pairs;
+  for(const [id,label] of [['highlights','Cadence'],['inspector','Time traces'],['transmission','Gear usage'],
+                          ['sensitivity','Calibration'],['along','Route & timeline'],['kilometres','Splits']]){
+    if(!pairs.length&&['transmission','sensitivity'].includes(id))continue;
+    const link=el('a',label);link.href='#'+id;$('jumps').append(link);
+  }
+  const green='#9de6ae',orange='#ffad82',blue='#94cbff',muted='#9db1b4',grey='#92a4ac';
+  const events=E.t.map((t,i)=>Object.fromEntries(Object.keys(E).map(k=>[k,E[k][i]])));
+  const ratios=pairs.map(([f,r])=>f/r), groups=[];
+  pairs.forEach(([f,r],i)=>{
+    if(!groups.length || ratios[i]/groups.at(-1).ratio>=1.025)groups.push({ratio:ratios[i],ids:[],names:[]});
+    const g=groups.at(-1);g.ids.push(i);g.names.push(f+'/'+r);
+    $('line-select').add(new Option(f+'/'+r+' · '+fmt(ratios[i],3),i));
+  });
+  const groupById=new Map(groups.flatMap(g=>g.ids.map(i=>[i,g])));
+  const sum=rows=>rows.reduce((a,e)=>a+e.seconds,0);
+  function median(rows,key){
+    const good=rows.filter(e=>present(e[key])).sort((a,b)=>a[key]-b[key]);
+    let left=sum(good)/2;
+    for(const e of good)if((left-=e.seconds)<=0)return e[key];
+    return null;
+  }
+  const values=rows=>['speed','rpm','hr','ratio'].map((k,i)=>fmt(median(rows,k),[1,1,0,3][i]));
+  const slice=(a,b)=>events.filter(e=>e.t>=a&&e.t<b);
+  function el(tag,txt,cls){
+    const node=document.createElement(tag);
+    if(txt!=null)node.textContent=txt;
+    if(cls)node.className=cls;
+    return node;
+  }
+  function row(id,cells){
+    const tr=el('tr');
+    for(const value of cells){
+      const td=el('td');td.append(value instanceof Node?value:String(value));tr.append(td);
+    }
+    $(id).append(tr);return tr;
+  }
+  function bar(parts,total,cls=''){
+    const band=el('div',null,'band '+cls);
+    for(const [v,color] of parts){
+      const line=el('i');line.style.background=color;line.style.width=100*v/(total||1)+'%';band.append(line);
+    }
+    return band;
+  }
+  function setRange(a,b,scroll=false){
+    range=[a,b];hover=null;draw();
+    if(scroll)$('inspector').scrollIntoView();
+  }
+  function jump(label,a,b,scroll=false){
+    const button=el('button',label,scroll?'link':'');
+    button.onclick=()=>setRange(a,b,scroll);return button;
+  }
+  $('bike').textContent=B.name||'Crank cadence';
+  $('equipment').textContent=[B.source,B.tire,B.front.length?B.front.join('/')+'T front':'',B.cassette,
+    B.rear.length?B.rear.join(' · ')+'T rear':'',B.wheel_mm?B.wheel_mm+' mm · '+B.calibration:''].filter(Boolean).join('   /   ');
+  $('pedal').textContent=time(C.pedaling)+' of pedaling';
+  $('cadence-summary').textContent=C.turns.toLocaleString('en-US')+' timed revolutions. Average '+fmt(C.average)+' rpm, median '+fmt(C.median)+' rpm.';
+  $('pedal-peak').textContent='Peak '+fmt(C.peak)+' rpm at '+time(Math.max(0,C.peak_time))+'. Only fresh crank events count. Repeated notifications add no time.';
+  for(const [a,b,label] of [[0,50,'<50'],[50,60,'50–60'],[60,70,'60–70'],[70,80,'70–80'],[80,Infinity,'80+']]){
+    const seconds=sum(events.filter(e=>e.rpm>=a&&e.rpm<b)), r=el('div',null,'row');
+    r.append(el('span',label),bar([[seconds,green]],C.pedaling),el('span',pct(seconds/C.pedaling)));$('rpm-bars').append(r);
+  }
+  $('chapters').hidden=!C.highlights.length;
+  $('presets').append(jump('Whole ride',0,S.duration_s));
+  for(const h of C.highlights){
+    const grade=present(h.elevation)&&h.distance>0?fmt(Math.abs(100*h.elevation/h.distance)<.05?0:100*h.elevation/h.distance)+'%':'—';
+    row('sections',[jump(h.label,h.start,h.end,true),time(h.start),time(h.end-h.start),fmt(h.elevation,0)+' m',grade,...values(slice(h.start,h.end))]);
+    $('presets').append(jump(h.label,h.start,h.end));
+  }
+  // Compare sustained neighboring gears without claiming a shift from one noisy event.
+  function transition(h){
+    const span=(h.end-h.start)/3;
+    if(span<15||span>120)return;
+    const before=slice(h.start,h.start+span),after=slice(h.end-span,h.end);
+    const dominant=rows=>{
+      const top=groupUsage(rows.filter(e=>e.candidates===1))[0];
+      return top?.seconds>=span*.65&&top.ids.length===1?top.ids[0]:null;
+    };
+    const i=dominant(before),j=dominant(after);
+    if(i==null||j==null||i===j||pairs[i][0]!==pairs[j][0])return;
+    const v1=median(before,'speed'),v2=median(after,'speed');
+    if(Math.abs(v2/v1-1)>.05)return;
+    const mid=slice(h.start+span,h.end-span);
+    const from=mid.filter(e=>e.nearest===i&&e.candidates===1).at(-1);
+    const to=mid.find(e=>e.t>from?.t&&e.nearest===j&&e.candidates===1);
+    if(!to||to.t-from.t>10)return;
+    const at=(to.t+from.t)/2, expected=ratios[i]/ratios[j]-1;
+    const change=median(after,'rpm')/median(before,'rpm')-1;
+    return {at,text:'Around '+time(at)+', the ratio suggests a shift from '+pairs[i].join('/')+' to '+pairs[j].join('/')+
+      '. Speed went from '+fmt(v1)+' to '+fmt(v2)+' km/h. Cadence '+(change>0?'rose ':'fell ')+pct(Math.abs(change))+
+      ', compared with a '+pct(Math.abs(expected))+' '+(expected>0?'increase':'decrease')+' at constant speed.'};
+  }
+  const stories=$('stories');
+  function story(h,title,text){
+    const box=el('div','', 'story');
+    box.append(jump(title+' ↘',h.start,h.end,true),el('p',text));
+    stories.append(box);
+  }
+  for(const h of C.highlights){
+    h.shift=transition(h);
+    if(h.shift)story(h,'A likely shift',h.shift.text);
+  }
+  const climbs=C.highlights.filter(h=>h.distance>=300&&h.elevation/h.distance>.04)
+    .sort((a,b)=>b.elevation/b.distance-a.elevation/a.distance);
+  const climb=climbs[0];
+  if(climb&&pairs.length){
+    const rows=slice(climb.start,climb.end), speed=median(rows,'speed'),low=groupUsage(rows)[0];
+    if(low.seconds>30&&low.ids.includes(0)&&low.ids.length===1){
+      const [front,rear]=pairs[0];
+      story(climb,'On the steepest highlighted climb',
+        'You gained '+fmt(climb.elevation,0)+' m over '+fmt(climb.distance/1000,2)+' km. The most common match was your easiest gear, '+
+        front+'/'+rear+', at a median cadence of '+fmt(median(rows,'rpm'))+' rpm across the climb. '+
+        'At '+fmt(speed)+' km/h, changing the rear sprocket from '+rear+'T to '+(rear+4)+'T would raise theoretical cadence from '+
+        fmt(speed*1000/60/(B.wheel_mm/1000)*rear/front)+' to '+fmt(speed*1000/60/(B.wheel_mm/1000)*(rear+4)/front)+' rpm. This is a ratio comparison only.');
+    }
+  }
+  const flats=C.highlights.filter(h=>h.distance>500&&present(h.elevation)&&Math.abs(h.elevation/h.distance)<.01);
+  if(flats.length>=2){
+    const flat=flats.map(h=>({...h,rows:slice(h.start,h.end)})).filter(h=>sum(h.rows)>(h.end-h.start)*.7);
+    if(flat.length>=2){
+      const a=flat[0],b=flat[1];
+      story(a,'Cadence on flatter terrain',a.label+' and '+b.label+' had median speeds of '+fmt(median(a.rows,'speed'))+
+        ' and '+fmt(median(b.rows,'speed'))+' km/h. Your cadence was '+fmt(median(a.rows,'rpm'))+' and '+fmt(median(b.rows,'rpm'))+
+        ' rpm respectively. Compare the two stretches using the buttons below.');
+    }
+  }
+  const peak=C.highlights.find(h=>C.peak_time>=h.start&&C.peak_time<h.end);
+  if(peak&&pairs.length){
+    const rows=slice(peak.start,peak.end).filter(e=>present(e.speed));
+    const speed=rows.reduce((v,e)=>Math.max(v,e.speed),0);
+    if(speed>0)story(peak,'At peak cadence','At '+fmt(C.peak)+' rpm, '+pairs.at(-1).join('/')+
+      ' predicts '+fmt(C.peak*.06*B.wheel_mm/1000*ratios.at(-1))+' km/h. GPS speed paired with crank events peaked at '+
+      fmt(speed)+' km/h in this stretch. These peaks can occur at different times, especially when freewheeling.');
+  }
+  $('transmission').hidden=$('sensitivity').hidden=!pairs.length;
+  if(!pairs.length)$('sensitivity').previousElementSibling.textContent='How to interpret these estimates';
+  $('limits').textContent=pairs.length?'Matched time is a subset of pedaling time. Near-identical gears cannot be separated reliably. The cranks can also turn while the freewheel is disengaged.':
+    'Gear matching requires wheel circumference and complete front and rear tooth counts. A cassette range alone is insufficient.';
+  for(const s of C.sensitivity)row('wheel',[fmt(s.mm,0)+' mm',time(s.matched),time(s.lowest)]);
+  $('method').textContent='The crank event clock runs at 1,024 Hz and wraps every 64 seconds. GPS is sampled at receipt time minus half the crank interval minus '+C.lag+' s. This offset is a run setting. Speed and HR are interpolated across at most 3 s and 5 s respectively. For the gear plots we use reported GPS speeds from 0 to 144 km/h independently of horizontal position accuracy. Wheel turns per crank turn = speed in m/s × 60 ÷ rpm ÷ rollout in metres.';
+  $('recipe').textContent=D.recipe||'';
+  $('recipe').hidden=!D.recipe;
+  if(B.wheel_mm){
+    metrics.ratio={label:'Estimated ratio',unit:'ratio',max:4};
+    for(const id of ['track','colour'])$(id).add(new Option('Estimated gear ratio','ratio'));
+  }
+  $('track').value='cadence';
+  const ringColors=[green,orange,blue,'#d0b7fb'];
+  function legend(parent,label,color){
+    const item=el('span','● '+label);item.style.color=color;$(parent).append(item);
+  }
+  B.front.forEach((f,i)=>legend('rings',f+'T front',ringColors[i%4]));
+  legend('rings','Steady events','#e9f5fa');
+  let active=[], steady=[], usage=[], cursor=null, anchor=null, shift=null;
+  function groupUsage(rows){
+    const bins=new Map(groups.map(g=>[g,[]]));
+    for(const e of rows)if(e.nearest>=0)bins.get(groupById.get(e.nearest)).push(e);
+    return groups.map(g=>({...g,rows:bins.get(g),seconds:sum(bins.get(g))})).sort((a,b)=>b.seconds-a.seconds);
+  }
+  function confidence(){
+    const total=sum(active),ok=sum(steady),match=sum(active.filter(e=>e.candidates)),single=sum(active.filter(e=>e.candidates===1));
+    $('gear-title').textContent=ok?fmt(100*match/ok,1)+'% of steady time fits a gear':'No stable ratio in this interval';
+    $('gear-note').textContent=time(match)+' matched out of '+time(ok)+' steady. '+time(total)+' of pedaling in this selection.';
+    const bins=[[single,green,'One match'],[match-single,blue,'Several'],[ok-match,orange,'Outside tolerance'],[total-ok,grey,'Unclassified']];
+    $('confidence').replaceChildren(...bar(bins,total).childNodes);
+    $('confidence-key').replaceChildren();
+    bins.forEach(([s,c,l])=>legend('confidence-key',l+'  '+time(s),c));
+  }
+  function gearTable(){
+    $('gear-period').textContent=$('period').textContent;
+    $('usage').replaceChildren();
+    for(const g of usage){
+      const unique=sum(g.rows.filter(e=>e.candidates===1));
+      const btn=el('button',g.names.join(' or '),'link');
+      btn.onclick=()=>{$('line-select').value=g.ids[0];fingerprint();$('gear-title').scrollIntoView()};
+      row('usage',[btn,bar([[unique,green],[g.seconds-unique,blue]],usage[0].seconds,'gearbar'),time(g.seconds),time(unique),...values(g.rows).slice(0,3)]);
+    }
+  }
+  function fingerprint(){
+    const [c,w,h]=setup('fingerprint'), highlight=Number($('line-select').value);
+    const xmax=steady.reduce((m,e)=>Math.max(m,Math.ceil(e.rpm/20)*20),100);
+    const ymax=steady.reduce((m,e)=>Math.max(m,Math.ceil(e.speed/10)*10),40);
+    const {x,y,m}=axes(c,w,h,xmax,ymax,'Cadence · rpm','km/h');
+    for(let i=0;i<=4;i++)c.fillText(fmt(i*xmax/4,0),x(i*xmax/4)-6,h-18);
+    c.save();c.beginPath();c.rect(m.l,m.t,w-m.l-m.r,h-m.t-m.b);c.clip();
+    c.fillStyle='#eef9ff55';
+    for(const e of steady)c.fillRect(x(e.rpm)-1,y(e.speed)-1,2,2);
+    pairs.forEach(([f,r],i)=>{
+      const emphasized=highlight===i;
+      c.strokeStyle=ringColors[B.front.indexOf(f)%4];c.globalAlpha=highlight<0 ? .65 : emphasized ? 1 : .14;
+      c.lineWidth=emphasized?2.8:1;c.beginPath();c.moveTo(x(0),y(0));c.lineTo(x(xmax),y(xmax*.06*B.wheel_mm/1000*f/r));c.stroke();
+    });
+    c.restore();
+    $('line-hint').textContent=highlight<0?'Each line predicts speed for a gear. Select one above to see its speed at 70 rpm.':
+      pairs[highlight].join('/')+' at 70 rpm gives '+fmt(70*.06*B.wheel_mm/1000*ratios[highlight])+' km/h.';
+  }
+  $('line-select').onchange=fingerprint;$('all-gears').onclick=()=>setRange(0,S.duration_s);
+  function thirds(){
+    const [a,b]=range,span=(b-a)/3;
+    $('thirds').hidden=span<5||!active.length;
+    $('change').replaceChildren();
+    for(let i=0;i<3;i++){
+      const lo=a+span*i, hi=lo+span, data=active.filter(e=>e.t>=lo&&e.t<hi);
+      const top=groupUsage(data)[0];
+      row('change',[time(lo)+' – '+time(hi),...values(data),top?.seconds?top.names.join(' or ')+' · '+time(top.seconds):'—']);
+    }
+    $('change-note').textContent='Three equal elapsed intervals. Ratios are five-event medians, including unclassified events. Gear names use stable matches only.';
+  }
+  const width=()=>$('detail').getBoundingClientRect().width;
+  function pointer(offset){return range[0]+Math.max(0,Math.min(1,(offset-45)/(width()-58)))*(range[1]-range[0])}
+  let scales={};
+  function detail(){
+    const [c,w,h]=setup('detail'),[a,b]=range;
+    const x=t=>45+(t-a)/(b-a||1)*(w-58);
+    const tracks=[['speed','km/h',green],['rpm','rpm',orange]];
+    if(B.wheel_mm)tracks.push(['ratio','ratio',blue]);
+    const stride=(h-25)/tracks.length;
+    c.font='11px system-ui';
+    tracks.forEach(([key,unit,color],i)=>{
+      const q=scales[key]??=active.map(e=>e[key]).filter(present).sort((x,y)=>x-y);
+      const max=q[Math.floor(.99*q.length)]||1,min=q[Math.floor(.01*q.length)]||0;
+      const pad=Math.max((max-min)*.2,key==='ratio' ? .04 : 1);
+      const lo=Math.max(0,min-pad),hi=max+pad,top=i*stride+12;
+      const y=v=>top+(hi-v)/(hi-lo)*(stride-25);
+      c.fillStyle=color;c.fillText(unit,0,top+stride/2-10);
+      for(const v of [lo,hi]){
+        c.strokeStyle='#344548';c.beginPath();c.moveTo(45,y(v));c.lineTo(w-13,y(v));c.stroke();
+        c.fillStyle=muted;c.fillText(fmt(v,key==='ratio'?2:1),0,y(v)+3);
+      }
+      c.save();c.beginPath();c.rect(45,top,w-58,stride-25);c.clip();
+      c.lineWidth=1.3;c.strokeStyle=color;c.beginPath();let prev=null;
+      for(const e of active){
+        const v=e[key];
+        if(!present(v)){prev=null;continue}
+        if(prev&&e.t-prev.t<=3)c.lineTo(x(e.t),y(v));else c.moveTo(x(e.t),y(v));
+        prev=e;
+      }
+      c.stroke();c.restore();
+    });
+    const ticks=w<530?2:5;
+    c.fillStyle=muted;
+    for(let i=0;i<=ticks;i++){const t=a+(b-a)*i/ticks;c.fillText(time(t),x(t)-(i===ticks?36:22),h-4)}
+    if(shift){
+      c.setLineDash([5,4]);c.strokeStyle=orange;c.beginPath();c.moveTo(x(shift.at),0);c.lineTo(x(shift.at),h-25);c.stroke();
+      c.setLineDash([]);
+    }
+    if(cursor!==null){
+      c.fillStyle='#ffffff88';c.fillRect(x(cursor),0,1,h-25);
+      if(anchor!==null){c.fillStyle='#9de6ae33';c.fillRect(x(anchor),0,x(cursor)-x(anchor),h-25)}
+    }
+  }
+  $('detail').onpointerdown=e=>{anchor=pointer(e.offsetX);$('detail').setPointerCapture(e.pointerId)};
+  $('detail').onpointermove=e=>{
+    cursor=pointer(e.offsetX);
+    const q=active.reduce((v,p)=>!v||Math.abs(p.t-cursor)<Math.abs(v.t-cursor)?p:v,null);
+    $('probe').textContent=q&&Math.abs(q.t-cursor)<Math.max(2,(range[1]-range[0])/width())?
+      [time(q.t),fmt(q.speed)+' km/h',fmt(q.rpm)+' rpm',fmt(q.hr,0)+' bpm',fmt(q.ratio,3)+' ratio',
+       q.candidates?'Possible '+pairs.filter((p,i)=>Math.abs(q.ratio/ratios[i]-1)<=C.tolerance).map(p=>p.join('/')).join(' or '):'Unclassified'].join(' · '):time(cursor)+' · No nearby crank event';
+    detail();
+  };
+  $('detail').onpointerup=e=>{
+    const a=anchor,b=pointer(e.offsetX);anchor=null;
+    if(a!==null&&Math.abs(a-b)>Math.max(3,.01*(range[1]-range[0])))setRange(Math.min(a,b),Math.max(a,b));else detail();
+  };
+  $('detail').onpointercancel=()=>{anchor=null;detail()};
+  $('detail').ondblclick=reset;
+  $('csv').onclick=()=>{
+    const keys=['t','seconds','turns','rpm','speed','hr','ratio','stable','nearest','candidates'];
+    const csv=['elapsed_s,interval_s,turns,rpm,speed_kmh,hr_bpm,ratio,stable,nearest_index,candidates,nearest_front_teeth,nearest_rear_teeth',
+      ...active.map(e=>[...keys.map(k=>e[k]),...(pairs[e.nearest]||['',''])].join(','))].join('\n');
+    const a=el('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='crank-events.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+  return ()=>{
+    const [a,b]=range;
+    active=a===0&&b===S.duration_s?events:slice(a,b);
+    scales={};
+    steady=active.filter(e=>e.stable);usage=groupUsage(active);cursor=null;
+    const selected=C.highlights.find(h=>h.start===a&&h.end===b);
+    [...$('presets').children].forEach((btn,i)=>btn.setAttribute('aria-pressed',i===0?a===0&&b===S.duration_s:C.highlights[i-1]===selected));
+    shift=selected?.shift;
+    $('shift').textContent=shift?.text||'';
+    $('period').textContent=(selected?selected.label+'   ·   ':'')+time(a)+' – '+time(b);
+    const [v,r,h]=values(active);
+    $('period-stats').textContent=time(sum(active))+' pedaling   /   '+v+' km/h   /   '+r+' rpm   /   '+h+' bpm   ·   medians';
+    $('probe').textContent='Traces use independent scales fitted to the central 98% of readings.';
+    detail();thirds();
+    if(pairs.length){confidence();gearTable();fingerprint()}
+  };
+}
+</script>

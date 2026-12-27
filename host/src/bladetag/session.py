@@ -325,6 +325,8 @@ class Session:
     simulated: bool = False  # any tag simulated, or written by `bladetag simulate`
     heart_rate: list[dict] = field(default_factory=list)  # one row per notification
 
+    cycling_csv: bytes | None = None  # optional Bluetooth CSC notifications
+
     @property
     def start_utc(self) -> datetime:
         return parse_utc(self.meta["start_utc"])
@@ -404,7 +406,7 @@ def load_session(path: str | Path) -> Session:
     hr_meta = meta.get("heart_rate") or {}
     hr_raw = folder.read(hr_meta.get("file", "heartrate.csv"))
     return Session(Path(path), meta, tags, _parse_gps(gps_raw) if gps_raw else None, simulated,
-                   _parse_heart_rate(hr_raw) if hr_raw else [])
+                   _parse_heart_rate(hr_raw) if hr_raw else [], folder.read("cycling.csv"))
 
 
 

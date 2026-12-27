@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from .session import Session, load_session
+from .cycling_gears import crank_analysis, highlights
 from .cycling_signals import cadence_track
 from .cycling_correlations import behavior_correlations
 
@@ -33,7 +34,7 @@ def _finite(value):
     return value
 
 
-def analyze(path: str | Path | Session) -> dict:
+def analyze(path: str | Path | Session, *, bike=None, wheel_mm=None, lag_s=0., focus=()) -> dict:
     """Return JSON-ready cycling measures on the phone's elapsed-time clock."""
     sess = path if isinstance(path, Session) else load_session(path)
     origin = sess.start_elapsed_ns
@@ -41,8 +42,9 @@ def analyze(path: str | Path | Session) -> dict:
     gt = np.array([]) if gps is None else (gps['elapsed_ns'] - origin) / 1e9
     rows = sorted(sess.heart_rate, key=lambda r: r['elapsed_ns'])
     ht = np.array([(r['elapsed_ns'] - origin) / 1e9 for r in rows])
+    crank = crank_analysis(sess, bike, wheel_mm, lag_s)
     end = sess.meta.get('end_elapsed_ns')
-    duration = max(0., (int(end) - origin) / 1e9) if end else max([0., *gt, *ht])
+    duration = max(0., (int(end) - origin) / 1e9) if end else max([crank['end'] if crank else 0., *gt, *ht])
     # A one-second grid makes all totals explicitly time weighted and leaves gaps blank.
     t = np.arange(0., duration, 1.)
     dt = np.minimum(1., duration - t)
@@ -135,13 +137,27 @@ def analyze(path: str | Path | Session) -> dict:
     if comparison:
         best = max(comparison, key=lambda r: min(r['early_s'], r['late_s']))
         findings.append(f"At {best['speed_band']} km/h, moving heart rate averages {best['early_hr']:.0f} bpm versus {best['late_hr']:.0f} later ({comparison_label}). This is a speed-matched description, not a fatigue test: wind, slope, temperature and HR lag can all change it.")
-    cadence = cadence_track(sess)
+    cadence = [] if crank else cadence_track(sess)
+    crank_track = {}
+    if crank:
+        crank_track = crank.pop('track')
+        crank['highlights'] = highlights(focus, duration, gt, gps)
+        findings.insert(0, f"The crank sensor timed {crank['turns']:,.0f} revolutions over "
+                          f"{crank['pedaling']/60:.1f} minutes of pedaling. Mean cadence was "
+                          f"{crank['average']:.1f} rpm and peak cadence was {crank['peak']:.1f} rpm.")
+        if crank['setup']['pairs'] and crank['stable']:
+            findings.insert(1, f"{crank['matched']/60:.1f} of {crank['stable']/60:.1f} steady minutes "
+                              f"fit a gear within ±3%. Only {crank['unique']/60:.1f} minutes fit a single combination.")
+    elif focus:
+        raise ValueError("Ride highlights need timed crank events in cycling.csv")
     accepted = [r for r in cadence if r['rpm'] is not None]
     summary['speed_accuracy_median_mps'] = float(np.nanmedian(gps['speed_acc_mps'])) if gps is not None and np.isfinite(gps['speed_acc_mps']).any() else None
     summary['cadence_rpm'] = float(np.median([r['rpm'] for r in accepted])) if accepted else None
     summary['cadence_windows'] = len(accepted)
     development = [r['speed_kmh']/3.6*60/r['rpm'] for r in accepted]
     summary['development_m'] = float(np.median(development)) if development else None
+    if crank:
+        summary.update(cadence_rpm=crank['median'], development_m=crank['development'])
     if accepted:
         findings.append(f"The foot IMU estimates a median {summary['cadence_rpm']:.1f} crank rpm in {len(accepted)} accepted eight-second windows (sampled every two seconds). Estimated distance per crank turn is {summary['development_m']:.2f} m. These are experimental pedal estimates without a crank-sensor reference; rejected windows are unclassified, not coasting.")
         speeds = np.array([r['speed_kmh'] for r in accepted])
@@ -159,7 +175,9 @@ def analyze(path: str | Path | Session) -> dict:
         timeline.append(dict(t=float(t[a]), speed=med(speed*3.6), hr=med(hr), lat=med(lat), lon=med(lon), distance=float(distance[b-1]/1000),
                              cadence=float(np.median([r['rpm'] for r in cr])) if cr else None,
                              development=float(np.median([r['speed_kmh']/3.6*60/r['rpm'] for r in cr])) if cr else None))
-    return _finite(dict(session=sess.path.name, start_utc=sess.meta['start_utc'], gear=sess.gear,
+        if crank:
+            timeline[-1].update(crank_track.get(a, {}))
+    return _finite(dict(crank=crank, session=sess.path.name, start_utc=sess.meta['start_utc'], gear=sess.gear,
                         summary=summary, findings=findings, timeline=timeline, splits=splits, stops=stops,
                         speed_matched_hr=comparison,
                         behavior=behavior_correlations(timeline, stops),
@@ -170,16 +188,20 @@ def analyze(path: str | Path | Session) -> dict:
                             'Moving means GPS speed ≥3.6 km/h. Stops are known speeds below that threshold for ≥10 s; these can include walking or slow cycling.',
                             'Route requires horizontal GPS accuracy ≤30 m. The map is a local metre projection without online tiles; it is not an elevation or grade measurement.',
                             'HR requires 25–240 bpm and no explicit lost-contact flag. Averages are time weighted. No personal zones, power, calories, or training-load estimates are inferred.',
-                            'Cadence is experimental foot-IMU vector-gyro autocorrelation in 8 s windows every 2 s. Require repetition ≥0.6, gyro RMS ≥30 dps, GPS ≥8 km/h, horizontal accuracy ≤20 m and speed accuracy ≤2 m/s. Missing/rejected windows are unclassified. Metres per crank turn = GPS speed ×60 / estimated rpm, a gearing proxy without a crank-sensor reference.',
+                            ('Crank cadence uses changes in cumulative revolutions and 1/1024 s event ticks. Repeated notifications, unavailable rates, intervals ≥64 s apart and rates over 250 rpm are excluded. Pedaling time is estimated from valid crank intervals, including any short pauses inside them. Blank cadence is not evidence of coasting.' if crank else
+                             'Cadence is experimental foot-IMU vector-gyro autocorrelation in 8 s windows every 2 s. Require repetition ≥0.6, gyro RMS ≥30 dps, GPS ≥8 km/h, horizontal accuracy ≤20 m and speed accuracy ≤2 m/s. Missing/rejected windows are unclassified. Metres per crank turn = GPS speed ×60 / estimated rpm, a gearing proxy without a crank-sensor reference.'),
                             'Charts show 5-second medians. Speed-matched HR compares moving samples before versus after the longest stop ≥2 min (excluding first/last 5%); without such a stop, 10–40% versus 60–90% of elapsed time. Use 5 km/h bands with at least 60 s in each.',
                         ]))
 
 
-def write_report(path: str | Path | Session, output: str | Path, title: str = 'Cycling ride') -> dict:
+def write_report(path: str | Path | Session, output: str | Path, title: str = 'Cycling ride', *, recipe=None, **options) -> dict:
     """Write a standalone page and return its underlying analysis."""
-    data = analyze(path)
+    data = analyze(path, **options)
+    data['recipe'] = recipe
     data['title'] = title
     payload = json.dumps(data, allow_nan=False, separators=(',', ':')).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
     template = resources.files('bladetag').joinpath('cycling_report.html').read_text()
+    extra = resources.files('bladetag').joinpath('cycling_gears.html').read_text() if data['crank'] else ''
+    template = template.replace('<!--CRANK-->', extra)
     Path(output).write_text(template.replace('__CYCLING_DATA__', payload))
     return data

@@ -360,13 +360,17 @@ def cmd_walking_report(a):
 
 
 def cmd_cycling_report(a):
+    import shlex
+    from .cycling_gears import bike_from_file
     from .cycling import write_report
     from .session import load_session
 
     try:
         session = load_session(a.session)
         _warn_simulated(session)
-        rep = write_report(session, a.output, a.title or "Cycling ride")
+        rep = write_report(session, a.output, a.title or "Cycling ride",
+                           bike=bike_from_file(a.bike_file, a.bike), wheel_mm=a.wheel_mm,
+                           lag_s=a.lag_s, focus=a.highlight, recipe=shlex.join(["bladetag", *a.invocation]))
     except ValueError as exc:
         _die(str(exc))
     for finding in rep["findings"]:
@@ -750,6 +754,12 @@ def main(argv=None):
     c.add_argument("session", help="session folder or .zip file")
     c.add_argument("-o", "--output", default="cycling.html", help="self-contained page to write (default: cycling.html)")
     c.add_argument("--title", help="page title")
+    c.add_argument("--bike-file", help="Android gear-profiles.json or one bike profile, overriding the snapshot")
+    c.add_argument("--bike", help="exact cycling profile name within --bike-file")
+    c.add_argument("--wheel-mm", type=float, help="override wheel circumference in millimetres")
+    c.add_argument("--lag-s", type=float, default=0., help="subtract this many seconds from crank times (default 0)")
+    c.add_argument("--highlight", action="append", default=[], metavar="H:MM:SS-H:MM:SS=LABEL",
+                   help="bookmark a crank analysis interval (repeatable)")
     c.set_defaults(fn=cmd_cycling_report)
 
     c = sub.add_parser("ride-map", help="GPS + heart-rate rides: route on a basemap, elevation profile and climbs")
@@ -777,6 +787,8 @@ def main(argv=None):
     c.set_defaults(fn=cmd_walking3d)
 
     a = ap.parse_args(argv)
+    if a.fn is cmd_cycling_report:
+        a.invocation = sys.argv[1:] if argv is None else argv
     a.fn(a)
 
 

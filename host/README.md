@@ -388,13 +388,65 @@ are weighted by time, reject zero BPM and lost skin contact, and don't bridge
 long gaps. Speed and heart rate together describe the ride, but don't measure
 power or isolate wind, slope or fatigue. No training zones are inferred.
 
-With a foot-mounted tag, repetitive gyro windows also give an experimental
+When crank data is missing, a foot-mounted tag can give an experimental
 pedal cadence (one revolution of the tagged foot, without the skating ×2).
 Only clear repetition while moving with reliable GPS is accepted. Uncertain
 windows stay unclassified; they do not automatically count as coasting.
 Metres per crank turn is speed divided by cadence, a development proxy rather
 than a measured gear. Neither estimate has been checked against a bike cadence
 sensor yet.
+
+### Crank cadence and gearing
+
+Use the same command for Android session folders and exported ZIPs. When
+`cycling.csv` has timed crank revolutions, the report uses them instead of
+foot-tag estimates. Cadence, pedaling time and cadence distribution work
+without GPS. Select a time interval by dragging the crank traces. The gear
+chart, matching times, linked route and comparison plots follow the selection.
+**Export selected events** saves the aligned data to a local CSV. Double-click
+the traces to reset. The page includes GPS coordinates, HR and the command
+arguments, so treat the HTML as personal ride data.
+
+From the repository root with the host package installed:
+
+```sh
+host/.venv/bin/bladetag cycling-report "$RIDE" -o sessions/ride.html
+```
+
+By default the report uses the matching `gear_profile` snapshot in
+`session.json`. For a ride recorded before profiles were added, point it at a
+[profile](../PROTOCOL.md) or the app's array of profiles. For example, to
+inspect a slow climb and a possible shift, with a 2 s timing correction:
+
+```sh
+host/.venv/bin/bladetag cycling-report "$RIDE" -o sessions/ride.html \
+  --bike-file sessions/gear-profiles.json --bike "Road bike" \
+  --wheel-mm 2105 --lag-s 2 \
+  --highlight "2:12:00-2:20:00=Climb" \
+  --highlight "3:40:00-3:43:00=Downshift"
+```
+
+- Set `RIDE` to the recording path and adjust the name and intervals.
+  `--bike` is optional for a file with just one bike. Overrides leave the
+  recording untouched. Gear lines require a complete list of `chainrings`
+  and `sprockets`. A cassette range alone cannot identify individual gears.
+- Wheel circumference comes from `--wheel-mm`, then the profile, then the
+  recorded `cycling.wheel_mm`. The last can be a default. The report checks
+  sensitivity to ±1% changes. Positive `--lag-s` (default 0) moves crank
+  timestamps earlier relative to GPS. Use a correction only when supported
+  by the timing of the recording.
+- Repeat `--highlight H:MM:SS-H:MM:SS=LABEL` for interesting stretches.
+  The page compares thirds of each selection. To look for a shift, bracket it
+  in the middle third with steady riding on both sides. The shift annotation
+  needs 15–120 s per third, unique matches for at least 65% of each outer
+  third on different sprockets of one chainring, similar speeds (within 5%)
+  and a transition within 10 s. It is a candidate, not a shift counter.
+- One interval contributes once, weighted by its crank clock duration.
+  Gear estimates use GPS speed and a five-event stability check. The report
+  separates a unique match from several possible gears within ±3%. CSV
+  `nearest_index` is zero-based in ascending ratio order, or −1 for no
+  match. Read the nearest tooth counts alongside `candidates`, particularly
+  where two combinations have the same ratio.
 
 ### Ride map and elevation
 
