@@ -26,6 +26,30 @@ class CyclingTest {
         assertNull(sensor.read(second * 70, byteArrayOf(2, 2,0, 0,8))!!.rpm)
     }
 
+    @Test fun recordedTimelineReadsCyclingWithoutTagsOrMetadata() {
+        val dir = Files.createTempDirectory("ride").toFile()
+        try {
+            val log = CyclingLog(dir.resolve("cycling.csv"))
+            fun record(t: Long, packet: ByteArray) {
+                log.append(t * second, packet, sensor.read(t * second, packet))
+            }
+            record(10, byteArrayOf(2, 0,0, 0,0))
+            record(11, byteArrayOf(2, 1,0, 0,4))
+            record(17, byteArrayOf(2, 1,0, 0,4))
+            record(18, byteArrayOf(1, 0,0,0,0, 0,0))
+            record(19, byteArrayOf(1, 1,0,0,0, 0,4))
+            log.close()
+            val ride = RecordedSession(Sessions.Summary(dir, null, null, 0, emptySet(), 0, null, false, true))
+            val missing = Float.NaN
+            assertArrayEquals(floatArrayOf(0f, 1f, 6f, 7f, 8f, 9f), ride.cycling.t, 0.00001f)
+            assertArrayEquals(floatArrayOf(missing, 60f, missing, 0f, missing, missing), ride.cycling.channels[1], 0f)
+            assertEquals(7.2f, ride.cycling.channels[0].last(), 0.001f)
+            assertEquals(9f, ride.end, 0.00001f)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun malformedPacketsPreserveBaselineAndRawData() {
         sensor.read(0, byteArrayOf(1, 0,0,0,0, 0,0))
         val bad = byteArrayOf(1, -1)

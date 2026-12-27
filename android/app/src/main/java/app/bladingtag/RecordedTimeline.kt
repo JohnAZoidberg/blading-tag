@@ -13,8 +13,8 @@ internal class RecordedTimeline(context: Context, private val data: RecordedSess
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
         Configuration.UI_MODE_NIGHT_YES
-    private val colors = (if (dark) listOf("#36c494", "#ff8a53", "#bf9dff", "#65acff")
-        else listOf("#087b59", "#af4b13", "#7848b7", "#2768bb")).map(Color::parseColor)
+    private val colors = (if (dark) listOf("#36c494", "#ff8a53", "#bf9dff", "#65acff", "#ff80af", "#e4ca53")
+        else listOf("#087b59", "#af4b13", "#7848b7", "#2768bb", "#bb2260", "#876700")).map(Color::parseColor)
     private val plot = PlotView(context).apply {
         title = "Session timeline"
         independentScales = true
@@ -67,8 +67,10 @@ internal class RecordedTimeline(context: Context, private val data: RecordedSess
         }
 
         metric("Heart rate", "bpm", data.heartRate, 0, colors[0], 100f)
-        metric("Speed", "km/h", data.gps, 0, colors[1], 10f)
-        metric("Cadence", data.unit.rate, data.cadence, 0, colors[2], 20f)
+        metric("GPS speed", "km/h", data.gps, 0, colors[1], 10f)
+        metric("Tag cadence", data.unit.rate, data.cadence, 0, colors[2], 20f)
+        metric("Crank cadence", "rpm", data.cycling, 1, colors[4], 20f)
+        metric("Wheel speed", "km/h", data.cycling, 0, colors[5], 10f)
         metric("Elevation", "m", data.gps, 1, colors[3], 20f, fit = true)
 
         updatePlot()

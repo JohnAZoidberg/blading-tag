@@ -34,6 +34,7 @@ internal class RecordedSession(summary: Sessions.Summary) {
     val route = mutableListOf<Point>()
     val gps: Trace
     val heartRate: Trace
+    val cycling: Trace
     val motion: List<Pair<String, Trace>>
     val cadence: Trace
     val unit = RateUnit.of(summary.json?.activity ?: ActivityKind.UNKNOWN)
@@ -43,6 +44,7 @@ internal class RecordedSession(summary: Sessions.Summary) {
 
     init {
         val gpsFile = File(summary.dir, "gps.csv")
+        val cyclingFile = File(summary.dir, "cycling.csv")
         val hrFile = File(summary.dir, "heartrate.csv")
         val tagFiles = summary.tagFiles.sorted().map { File(summary.dir, it) }
         fun firstCsv(file: File) = if (file.isFile) file.useLines {
@@ -50,6 +52,7 @@ internal class RecordedSession(summary: Sessions.Summary) {
         } else null
         val origin = summary.json?.startElapsedNs ?: buildList {
             firstCsv(gpsFile)?.let { add(it) }
+            firstCsv(cyclingFile)?.let { add(it) }
             firstCsv(hrFile)?.let { add(it) }
             for (file in tagFiles) records(file) { ns, _, _ -> add(ns); false }
         }.minOrNull() ?: 0L
@@ -88,6 +91,18 @@ internal class RecordedSession(summary: Sessions.Summary) {
             }
         }
         heartRate = hrSamples.trace()
+        val cyclingSamples = Samples(2)
+        if (cyclingFile.isFile) cyclingFile.useLines { lines ->
+            for (line in lines.drop(1)) {
+                val fields = line.split(',', limit = 8)
+                val ns = fields[0].toLongOrNull() ?: continue
+                fun reading(column: Int) = fields.getOrNull(column)?.toFloatOrNull()
+                    ?.takeIf { it.isFinite() && it >= 0 } ?: Float.NaN
+                cyclingSamples.breakAfter(seconds(ns), 5f)
+                cyclingSamples.add(seconds(ns), reading(5), reading(6))
+            }
+        }
+        cycling = cyclingSamples.trace()
         val rates = sortedMapOf<Int, MutableList<Float>>()
         motion = tagFiles.map { file ->
             val samples = Samples(6)
@@ -166,6 +181,7 @@ internal class RecordedSession(summary: Sessions.Summary) {
         distancePerCycle = (metres / repetitions).toFloat()
         end = maxOf(0f, summary.json?.endElapsedNs?.let(::seconds) ?: 0f,
             gps.t.lastOrNull() ?: 0f, heartRate.t.lastOrNull() ?: 0f,
+            cycling.t.lastOrNull() ?: 0f,
             motion.maxOfOrNull { it.second.t.lastOrNull() ?: 0f } ?: 0f)
         duration = summary.json?.endElapsedNs?.let(::seconds)?.coerceAtLeast(0f) ?: end
     }

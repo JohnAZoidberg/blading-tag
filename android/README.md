@@ -32,8 +32,8 @@ locked phone can use the full app, including session history and settings.
    advertising and drops off the list until moving the tag or pressing its
    button wakes it (see [../firmware/README.md](../firmware/README.md#power-states-status)).
 2. **Connect to tags** is optional and remembered. Turn it off to record
-   using just phone GPS and/or a heart-rate monitor. No tag connection is
-   attempted; cadence and motion charts are hidden. Save/start-new and Stop
+   using phone GPS, a cycling sensor or a heart-rate monitor. No tag connection
+   is attempted and tag cadence and motion charts are hidden. Save/start-new and Stop
    work as usual, and the session has an empty `tags` list. Standby still
    requires a real tag.
    Tags in range are ticked as they show up (at most two, preferring the
@@ -211,7 +211,9 @@ Magene Utility and disconnect it there before recording.
    Wheel speed (km/h) or crank cadence (rpm) appears after two distinct events.
    Swipe left twice for connection status. Recording continues if the sensor is absent.
 
-GPS distance, GPS speed and tag cadence remain separate. Session exports
+Open a saved session to see **Crank cadence** (rpm) or **Wheel speed**
+(km/h) on the timeline when readings are available. Each has its own
+checkbox, separate from GPS speed and tag cadence. Session exports
 include `cycling.csv` with phone elapsed nanoseconds, cumulative revolution
 counts, event times in 1/1024 s ticks, derived readings and raw BLE packets.
 Blank values mean unavailable. The sensor address and wheel circumference
