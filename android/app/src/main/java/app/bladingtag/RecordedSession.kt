@@ -34,6 +34,7 @@ internal class RecordedSession(summary: Sessions.Summary) {
     val route = mutableListOf<Point>()
     val gps: Trace
     val heartRate: Trace
+    val crank = CrankStats()
     val cycling: Trace
     val motion: List<Pair<String, Trace>>
     val cadence: Trace
@@ -98,8 +99,10 @@ internal class RecordedSession(summary: Sessions.Summary) {
                 val ns = fields[0].toLongOrNull() ?: continue
                 fun reading(column: Int) = fields.getOrNull(column)?.toFloatOrNull()
                     ?.takeIf { it.isFinite() && it >= 0 } ?: Float.NaN
+                val rpm = reading(6)
+                fields.getOrNull(3)?.toIntOrNull()?.let { crank.observe(it, rpm) }
                 cyclingSamples.breakAfter(seconds(ns), 5f)
-                cyclingSamples.add(seconds(ns), reading(5), reading(6))
+                cyclingSamples.add(seconds(ns), reading(5), rpm)
             }
         }
         cycling = cyclingSamples.trace()

@@ -157,6 +157,14 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
         stats.addView(duration, 0)
         val distance = stat("Distance", "km")
         distance.show(distanceM != null, ((distanceM ?: 0.0) / 1000).toFloat(), 2)
+        val crank = data.crank
+        if (crank.turns > 0) stat("Crank revolutions", "").showText(crank.turns.toString(), true)
+        if (crank.seconds > 0) {
+            stat("Pedaling time", "").showText(clock(crank.seconds.toFloat()), true)
+            stat("Average cadence", "rpm").show(true, crank.average, 1)
+            stat("Median cadence", "rpm").show(true, crank.median, 1)
+            stat("Peak cadence", "rpm").show(true, crank.peak, 1)
+        }
         stats.visibility = VISIBLE
         distancePerCycle.label.text = "Average distance per ${data.unit.one}"
         distancePerCycle.show(data.distancePerCycle.isFinite(), data.distancePerCycle,

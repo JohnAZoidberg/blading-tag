@@ -213,7 +213,13 @@ Magene Utility and disconnect it there before recording.
 
 Open a saved session to see **Crank cadence** (rpm) or **Wheel speed**
 (km/h) on the timeline when readings are available. Each has its own
-checkbox, separate from GPS speed and tag cadence. Session exports
+checkbox, separate from GPS speed and tag cadence. **Stats** shows crank
+revolutions, estimated pedaling time and average, median and peak crank
+cadence. Average and median are weighted by pedaling time. The app counts
+each new crank event once, so repeated readings while coasting add no time.
+A single turn without a valid rate counts toward revolutions only.
+
+Session exports
 include `cycling.csv` with phone elapsed nanoseconds, cumulative revolution
 counts, event times in 1/1024 s ticks, derived readings and raw BLE packets.
 Blank values mean unavailable. The sensor address and wheel circumference

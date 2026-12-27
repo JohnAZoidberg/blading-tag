@@ -40,6 +40,8 @@ class CyclingTest {
             record(19, byteArrayOf(1, 1,0,0,0, 0,4))
             log.close()
             val ride = RecordedSession(Sessions.Summary(dir, null, null, 0, emptySet(), 0, null, false, true))
+            assertEquals(1L, ride.crank.turns)
+            assertEquals(1.0, ride.crank.seconds, 0.001)
             val missing = Float.NaN
             assertArrayEquals(floatArrayOf(0f, 1f, 6f, 7f, 8f, 9f), ride.cycling.t, 0.00001f)
             assertArrayEquals(floatArrayOf(missing, 60f, missing, 0f, missing, missing), ride.cycling.channels[1], 0f)
@@ -48,6 +50,22 @@ class CyclingTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun crankStatsWeightByTimeAndHandleWrapStopsAndResets() {
+        val stats = CrankStats()
+        stats.observe(65535, Float.NaN)
+        stats.observe(0, 30f)
+        stats.observe(0, 30f)
+        stats.observe(0, 0f)
+        stats.observe(2, 120f)
+        stats.observe(3, Float.NaN)
+        stats.observe(0, Float.NaN)
+        assertEquals(4L, stats.turns)
+        assertEquals(3.0, stats.seconds, 0.001)
+        assertEquals(60f, stats.average, 0.001f)
+        assertEquals(30f, stats.median, 0.001f)
+        assertEquals(120f, stats.peak, 0.001f)
     }
 
     @Test fun malformedPacketsPreserveBaselineAndRawData() {
