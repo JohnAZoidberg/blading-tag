@@ -29,6 +29,19 @@ class GearProfileTest {
         }
     }
 
+    @Test fun partialCassetteDoesNotInventSprocketsOrCircumference() {
+        val partial = GearProfile(ActivityKind.CYCLING, "Hybrid", tireSize = "700 × 25C",
+            chainrings = listOf(50, 34), rearSpeeds = 10, cassetteRange = GearProfile.parseRange("12–28"))
+        val saved = partial.json()
+        assertFalse(saved.has("wheel_circumference_mm"))
+        assertFalse(saved.has("sprockets"))
+        assertEquals("12-28", saved.getString("cassette_range"))
+        assertEquals(partial, GearProfile.parse(saved))
+        assertThrows(IllegalArgumentException::class.java) { partial.copy(cassetteRange = 28..12) }
+        assertThrows(IllegalArgumentException::class.java) { partial.copy(cassetteRange = 12..16) }
+        assertThrows(IllegalArgumentException::class.java) { bike.copy(rearSpeeds = 10) }
+    }
+
     @Test fun assignToLegacyRideAndPreserveRecordedWheelCalibration() {
         val dir = Files.createTempDirectory("gear").toFile()
         try {

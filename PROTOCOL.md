@@ -400,6 +400,10 @@ wall-clock time.
   `activity` and `name` must match the session's `activity` and `gear`;
   ignore a mismatched snapshot. For cycling, optional `wheel_circumference_mm`
   is an integer and `chainrings` and `sprockets` are arrays of tooth counts.
+  When individual sprockets are unknown, `cassette_range` can give the
+  endpoints as a string (e.g. `"12-28"`) instead of `sprockets`. Optional
+  `rear_speeds` is the number of sprockets. Optional `tire_size` is a
+  label such as `"700 × 25C"`, independent of measured circumference.
   For skating, optional `wheel_diameter_mm` and `wheels_per_skate` are integers.
   Editing this snapshot leaves `cycling.wheel_mm` (the calibration used
   during recording) unchanged.

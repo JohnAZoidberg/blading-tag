@@ -61,7 +61,36 @@ internal class GearSettings(
         onLibraryChanged()
     }
 
-    init { render() }
+    init {
+        importInitialProfiles()
+        render()
+    }
+
+    /** Optional one-time setup via ADB. Never replace saved configurations or resurrect deleted ones. */
+    private fun importInitialProfiles() {
+        if (prefs.getBoolean("initial_profiles_loaded", false)) return
+        val file = context.getExternalFilesDir(null)?.resolve("gear-profiles.json") ?: return
+        if (!file.isFile) return
+        val profiles = runCatching {
+            require(file.length() <= 64 * 1024)
+            val array = JSONArray(file.readText())
+            List(array.length()) { GearProfile.parse(array.getJSONObject(it)) }
+        }.getOrElse {
+            Toast.makeText(context, "Could not read gear-profiles.json", Toast.LENGTH_LONG).show()
+            return
+        }
+        val edit = prefs.edit()
+        for ((a, additions) in profiles.groupBy { it.activity }) {
+            val key = "profiles_" + a.key
+            val existing = library.getValue(a)
+            // A legacy name alone can be upgraded to a full profile.
+            val combined = if (prefs.contains(key)) existing + additions else additions + existing
+            val merged = combined.distinctBy { it.name.lowercase() }.sortedBy { it.name.lowercase() }
+            library[a] = merged
+            edit.putString(key, JSONArray(merged.map { it.json() }).toString())
+        }
+        edit.putBoolean("initial_profiles_loaded", true).apply()
+    }
 
     private fun render() {
         content.removeAllViews()
@@ -114,11 +143,15 @@ internal class GearSettings(
         val bike = a == ActivityKind.CYCLING
         val name = field("Name", old?.name, if (bike) "Road bike" else "Urban skates")
         box.addView(TextView(context).apply { text = "Measurements are optional." })
+        val tire = if (bike) field("Tire size", old?.tireSize, "700 × 25C") else null
         val size = if (bike) field("Wheel circumference (mm)", old?.circumferenceMm, "2105", true)
             else field("Wheel diameter (mm)", old?.diameterMm, "90", true)
         val wheels = if (bike) null else field("Wheels per skate", old?.wheelsPerSkate, "4", true)
         val front = if (bike) field("Front chainrings (teeth)", old?.chainrings?.joinToString(", "), "50, 34") else null
-        val rear = if (bike) field("Rear sprockets (teeth, list each one)", old?.sprockets?.joinToString(", "), "11, 12, 13, 15, 17, …") else null
+        val speeds = if (bike) field("Rear speeds", old?.rearSpeeds, "10", true) else null
+        val rear = if (bike) field("Rear teeth (range or complete list)",
+            old?.cassetteRange?.let { "${it.first}–${it.last}" } ?: old?.sprockets?.joinToString(", "),
+            "12–28 or 12, 13, 14, …") else null
         fun EditText.number(): Int? {
             if (text.isBlank()) return null
             return text.toString().toIntOrNull() ?: throw IllegalArgumentException("Enter a whole number.")
@@ -142,9 +175,14 @@ internal class GearSettings(
                 require(library.getValue(a).none { it != old && it.name.equals(title, true) }) {
                     "Choose a different name for this profile."
                 }
-                if (bike) GearProfile(a, title, size.number(),
-                    GearProfile.parseTeeth(front!!.text.toString()), GearProfile.parseTeeth(rear!!.text.toString()))
-                else GearProfile(a, title, diameterMm = size.number(), wheelsPerSkate = wheels?.number())
+                if (bike) {
+                    val teeth = rear!!.text.toString()
+                    val range = if ('-' in teeth || '–' in teeth) GearProfile.parseRange(teeth) else null
+                    GearProfile(a, title, size.number(), GearProfile.parseTeeth(front!!.text.toString()),
+                        sprockets = if (range == null) GearProfile.parseTeeth(teeth) else emptyList(),
+                        tireSize = tire!!.text.toString().trim().ifEmpty { null },
+                        rearSpeeds = speeds?.number(), cassetteRange = range)
+                } else GearProfile(a, title, diameterMm = size.number(), wheelsPerSkate = wheels?.number())
             } catch (e: IllegalArgumentException) {
                 Toast.makeText(context, e.message, Toast.LENGTH_LONG).show()
                 return@setOnClickListener

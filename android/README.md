@@ -111,9 +111,11 @@ Open **Settings** to add profiles or tap a profile to edit or delete it.
 The app remembers your selection separately for cycling and skating. Previous
 bike and skate names are available as profiles. Only the name is required.
 
-- **Bikes** can store wheel circumference in millimetres, front chainring
-  tooth counts (e.g. `50, 34`) and the tooth count of each rear sprocket
+- **Bikes** can store tire size, measured wheel circumference in millimetres,
+  front chainring tooth counts (e.g. `50, 34`) and rear speeds. Enter a
+  cassette range (e.g. `12–28`) or list each rear sprocket's tooth count
   (e.g. `11, 13, 15, 17, 20, 23, 26, 30`). Leave unknown fields blank.
+  The tire label alone does not change wheel speed calibration.
 - **Skates** can store wheel diameter in millimetres and the number of
   wheels on **one** skate (e.g. 110 mm and 3).
 
@@ -122,6 +124,13 @@ you later change or delete the profile. To assign a profile to an existing
 ride or skate, use **Sessions → Edit**. When the saved setup differs from
 your current profiles, the dropdown marks it **(recorded)**. Changing this
 selection leaves the recorded sensor readings and calibration intact.
+
+For one-time setup via ADB, place a JSON array of
+[`gear_profile` objects](../PROTOCOL.md) in
+`Android/data/app.bladingtag/files/gear-profiles.json` before launching the
+app. The first successful import adds profiles by name, keeping any existing
+saved profiles and selections. Later starts ignore this file, so deleted
+profiles stay deleted.
 
 ### Live route map
 
