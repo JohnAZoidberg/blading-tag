@@ -448,6 +448,16 @@ host/.venv/bin/bladetag cycling-report "$RIDE" -o sessions/ride.html \
   match. Read the nearest tooth counts alongside `candidates`, particularly
   where two combinations have the same ratio.
 
+**Climbs & shifts** maps uphill highlights of at least five minutes, over
+300 m and 4% net grade. The map uses recorded positions offline. With a
+complete drivetrain, the table scans the entire ride for sustained matches
+on adjacent sprockets at ≥3% grade on both sides. Select a timestamp to see
+the surrounding minute. This scan is separate from the comparison of thirds
+above. It can miss shifts when GPS is noisy, gears overlap or shifts happen
+in quick succession. Speed and cadence compare 10 s either side, while the
+grade trend compares 30 s before and after using the ride map's smoothing.
+The table shows changes around a shift, not losses caused by shifting.
+
 ### Ride map and elevation
 
 ```sh

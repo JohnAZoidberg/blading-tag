@@ -93,3 +93,22 @@ def test_profiles_zip_and_cli(tmp_path):
     assert 'id="fingerprint"' in text and 'bladetag cycling-report' in text
     assert '</script><script>bad()' not in text and 'https://' not in text
     assert '__CYCLING_DATA__' not in text
+
+
+def test_climb_shifts_require_stable_unique_adjacent_matches():
+    from bladetag.cycling_shifts import _changes
+
+    # Shift to an easier gear, then reverse 15 seconds later.
+    k = np.repeat([1, 0, 1], 15)
+    pairs = [(34, 28), (34, 25), (34, 23)]
+    e = dict(t=np.arange(45), seconds=np.ones(45), candidates=np.ones(45),
+             nearest=k, speed=np.full(45, 10.), rpm=np.where(k == 1, 62., 69.))
+    grade = np.full(45, 6.)
+    changes = _changes(e, pairs, grade)
+    assert [c['down'] for c in changes] == [True, False]
+    assert changes[1]['reversal']
+    assert changes[0]['before'][0] == 62 and changes[0]['after'][0] == 69
+    assert not _changes(e, pairs, grade*0)
+    assert not _changes(dict(e, nearest=2*k), pairs, grade)
+    assert not _changes(dict(e, candidates=np.full(45, 2)), pairs, grade)
+    assert not _changes(dict(e, t=np.arange(45)+np.repeat([0, 8, 16], 15)), pairs, grade)

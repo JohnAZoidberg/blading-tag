@@ -14,6 +14,7 @@ import numpy as np
 
 from .session import Session, load_session
 from .cycling_gears import crank_analysis, highlights
+from .cycling_shifts import uphill
 from .cycling_signals import cadence_track
 from .cycling_correlations import behavior_correlations
 
@@ -196,7 +197,10 @@ def analyze(path: str | Path | Session, *, bike=None, wheel_mm=None, lag_s=0., f
 
 def write_report(path: str | Path | Session, output: str | Path, title: str = 'Cycling ride', *, recipe=None, **options) -> dict:
     """Write a standalone page and return its underlying analysis."""
-    data = analyze(path, **options)
+    session = path if isinstance(path, Session) else load_session(path)
+    data = analyze(session, **options)
+    if data['crank'] and data['crank']['setup']['pairs']:
+        data['crank']['uphill'] = _finite(uphill(session, data['crank'], data['timeline']))
     data['recipe'] = recipe
     data['title'] = title
     payload = json.dumps(data, allow_nan=False, separators=(',', ':')).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')

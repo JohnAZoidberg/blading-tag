@@ -40,6 +40,26 @@
 <p class="stat">Select a stretch to explore it below. Speed, cadence, heart rate and wheel turns per crank turn are time-weighted medians during pedaling. Grade uses net GPS elevation change over the entire stretch.</p>
 <div class="scroll"><table><thead><tr><th>Stretch</th><th>Start</th><th>Length</th><th>Δ height</th><th>Grade</th><th>km/h</th><th>rpm</th><th>bpm</th><th>Ratio</th></tr></thead><tbody id="sections"></tbody></table></div></div>
 </section>
+<section class="panel" id="climbing" hidden>
+<div id="climb-overview">
+<div class="eyebrow">Climbing · GPS track</div>
+<h2>Where the road steepened</h2>
+<div class="grid">
+<canvas id="climb-map" style="height:440px" aria-label="North-up GPS track with highlighted climbing intervals"></canvas>
+<div id="climb-list"></div>
+</div>
+<p class="stat">North is up. Circles mark the start and squares the finish. Grey connects the highlighted stretches. Select a stretch to inspect it.</p>
+</div>
+<div id="shift-review">
+<h2>Shifting uphill</h2>
+<p id="shift-summary"></p><p id="shift-slow" class="stat"></p>
+<div class="scroll"><table><thead><tr><th>Elapsed</th><th>km</th><th>Gears</th><th>rpm</th><th>km/h</th><th>Grade trend</th><th>Return ≤30 s</th></tr></thead><tbody id="shifts"></tbody></table></div>
+<details><summary>What counts as a shift?</summary>
+<p>We look for changes between adjacent rear sprockets on the same chainring. The two unique matches must be at most 8 s apart. In each 10 s window before and after their midpoint, at least 5 s must uniquely support the corresponding gear and no more than 1.5 s may uniquely support another. Crank gaps over 3 s disqualify the window. This misses rapid shifts, overlapping ratios and noisy GPS stretches.</p>
+<p>Each side needs at least 3% median grade. Speed and cadence are time-weighted medians for the two windows. Grade trend is the change in percentage points from 30 s before to 30 s after, using GPS altitude smoothed over ±60 m and grade over ±100 m. This cannot establish exactly when the slope changed. A return reverses the preceding detected shift within 30 s. One episode can contain several returns. The 55 rpm cutoff is descriptive, not a training target.</p>
+</details>
+</div>
+</section>
 <section class="panel" id="inspector">
 <div class="top"><div class="eyebrow">02 &nbsp; / &nbsp; Pedaling in detail</div><button id="csv">Export selected events ↓ CSV</button></div>
 <div class="ranges" id="presets"></div>
@@ -219,6 +239,82 @@ function crankPanel(){
       ' predicts '+fmt(C.peak*.06*B.wheel_mm/1000*ratios.at(-1))+' km/h. GPS speed paired with crank events peaked at '+
       fmt(speed)+' km/h in this stretch. These peaks can occur at different times, especially when freewheeling.');
   }
+  const hills=climbs.filter(h=>h.end-h.start>=300).sort((a,b)=>a.start-b.start);
+  const points=hills.length?P.filter(p=>present(p.lat)&&present(p.lon)&&p.t>=hills[0].start&&p.t<=hills.at(-1).end):[];
+  const colors=[orange,blue,green,'#d0b7fb'];
+  $('climb-overview').hidden=!points.length;
+  $('shift-review').hidden=!C.uphill;
+  $('climbing').hidden=!C.uphill&&!points.length;
+  if(!$('climbing').hidden){
+    const link=el('a','Climbs & shifts');link.href='#climbing';$('jumps').prepend(link);
+  }
+  hills.forEach((h,i)=>{
+    const rows=slice(h.start,h.end),box=el('div',null,'story'),color=colors[i%colors.length];
+    const btn=jump((i+1)+'  /  '+h.label+' ↘',h.start,h.end,true);
+    box.style.borderColor=color;
+    const km=P.find(p=>p.t>=h.start)?.distance;
+    btn.style.color=color;btn.style.background="transparent";
+    const caption='km '+fmt(km,2)+'  ·  '+time(h.start)+' – '+time(h.end);
+    box.append(btn,el('div',caption,'stat'),el('p',fmt(h.distance/1000,2)+' km  ·  +'+fmt(h.elevation,0)+' m  ·  '+pct(h.elevation/h.distance)+' grade'));
+    if(rows.length){
+      const [v,r,b]=values(rows);
+      box.append(el('div',v+' km/h  ·  '+r+' rpm  ·  '+b+' bpm'),
+        el('div',time(sum(rows.filter(e=>e.rpm<55)))+' below 55 rpm  ·  '+fmt(h.elevation*3600/(h.end-h.start),0)+' vertical m/h','stat'));
+    }
+    $('climb-list').append(box);
+  });
+  function drawClimbs(){
+    if(!points.length)return;
+    const [ctx,w,h]=setup('climb-map'),base=points[0];
+    const xs=points.map(p=>(p.lon-base.lon)*111320*Math.cos(base.lat*Math.PI/180)),ys=points.map(p=>(base.lat-p.lat)*111320);
+    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    const scale=Math.min((w-68)/(x1-x0||1),(h-68)/(y1-y0||1));
+    const X=i=>w/2+(xs[i]-(x0+x1)/2)*scale,Y=i=>h/2+(ys[i]-(y0+y1)/2)*scale;
+    ctx.fillStyle='#101719';ctx.fillRect(0,0,w,h);ctx.lineJoin=ctx.lineCap='round';
+    function trace(a,b,color,weight){
+      ctx.lineWidth=weight;ctx.strokeStyle=color;ctx.beginPath();
+      for(let i=a;i<=b;i++){
+        if(i===a||points[i].t-points[i-1].t>6)ctx.moveTo(X(i),Y(i));else ctx.lineTo(X(i),Y(i));
+      }
+      ctx.stroke();
+    }
+    trace(0,points.length-1,grey,3);
+    hills.forEach((hill,i)=>{
+      const a=points.findIndex(p=>p.t>=hill.start),b=points.findLastIndex(p=>p.t<=hill.end);
+      if(a<0||b<=a)return;
+      const col=colors[i%colors.length];trace(a,b,col,5);
+      ctx.fillStyle=col;ctx.beginPath();ctx.arc(X(a),Y(a),12,0,2*Math.PI);ctx.fill();
+      ctx.fillRect(X(b)-6,Y(b)-6,12,12);
+      ctx.fillStyle='#101719';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText(i+1,X(a),Y(a)+5);
+    });
+    for(const stop of D.stops){
+      if(stop.duration_s<180||stop.start_s<points[0].t||stop.end_s>points.at(-1).t)continue;
+      const i=points.findIndex(p=>p.t>=stop.start_s);
+      if(i<0)continue;
+      ctx.fillStyle='#d0b7fb';ctx.beginPath();ctx.arc(X(i),Y(i),6,0,2*Math.PI);ctx.fill();
+      ctx.font='bold 12px system-ui';ctx.textAlign=X(i)>w/2?'right':'left';
+      const tx=X(i)+(X(i)>w/2?-12:12);
+      ctx.strokeStyle='#101719';ctx.lineWidth=4;
+      const label='Stop · '+time(stop.duration_s);
+      ctx.strokeText(label,tx,Y(i)+4);ctx.fillText(label,tx,Y(i)+4);
+    }
+    ctx.fillStyle='#dce9e9';ctx.font='13px system-ui';ctx.textAlign='left';ctx.fillText('↑ N',14,25);
+    const meters=10**Math.floor(Math.log10(w*.3/scale));
+    ctx.fillRect(w-20-meters*scale,h-20,meters*scale,2);ctx.textAlign='right';ctx.fillText(meters+' m',w-20,h-27);
+  }
+  if(C.uphill){
+    const u=C.uphill,down=u.changes.filter(e=>e.down);
+    $('shift-summary').textContent=u.changes.length+' likely shifts with sustained matches on both sides. '+down.length+
+      ' went to an easier gear. Of these, '+down.filter(e=>e.before[0]<60).length+' followed a median cadence below 60 rpm. Select a time to inspect ±30 seconds.';
+    $('shift-slow').textContent='Uphill pedaling below 55 rpm  ·  '+time(u.slow)+' total  /  '+time(u.lowest)+' easiest gear  /  '+
+      time(u.available)+' easier gear available  /  '+time(u.unknown)+' unresolved.';
+    for(const s of u.changes){
+      const metric=i=>fmt(s.before[i])+' → '+fmt(s.after[i]);
+      row('shifts',[jump(time(s.at),Math.max(0,s.at-30),Math.min(S.duration_s,s.at+30),true),
+        fmt(P[Math.floor(s.at/5)]?.distance,2),pairs[s.src].join('/')+' → '+pairs[s.to].join('/'),metric(0),metric(1),
+        present(s.grade_delta)?(s.grade_delta>0?'+':'')+fmt(s.grade_delta)+' pp':'—',s.reversal?'Yes':'—']);
+    }
+  }
   $('transmission').hidden=$('sensitivity').hidden=!pairs.length;
   if(!pairs.length)$('sensitivity').previousElementSibling.textContent='How to interpret these estimates';
   $('limits').textContent=pairs.length?'Matched time is a subset of pedaling time. Near-identical gears cannot be separated reliably. The cranks can also turn while the freewheel is disengaged.':
@@ -370,7 +466,7 @@ function crankPanel(){
     const [v,r,h]=values(active);
     $('period-stats').textContent=time(sum(active))+' pedaling   /   '+v+' km/h   /   '+r+' rpm   /   '+h+' bpm   ·   medians';
     $('probe').textContent='Traces use independent scales fitted to the central 98% of readings.';
-    detail();thirds();
+    detail();thirds();drawClimbs();
     if(pairs.length){confidence();gearTable();fingerprint()}
   };
 }
