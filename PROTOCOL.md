@@ -492,7 +492,11 @@ When heart-rate recording is enabled, `session.json` contains:
 }
 ```
 
-`address` and `name` are absent until a monitor is found. The address is its
+For a pair, `heart_rate` remains the primary monitor. Optional
+`heart_rate_secondary` has the same fields with file `heartrate-secondary.csv`.
+The two streams have independent timestamps on the same receiver clock.
+Pinned devices can have addresses and names before any measurements arrive.
+Automatic discovery omits them until a monitor is found. The address is its
 observed BLE address, not a permanent device identifier. Missing `heart_rate`
 means heart-rate recording was disabled; an enabled session with a header-only
 file received no measurements. A split retains the monitor metadata.
@@ -523,3 +527,21 @@ assumed to buffer readings during disconnection.
 Readers must ignore unknown session files and metadata fields. This optional
 addition keeps `format_version: 1`; incompatible changes to existing required
 structures would require a new format version.
+
+### 2.6 Optional cycling speed and cadence
+
+`cycling` contains `file` (`cycling.csv`), `wheel_mm` (circumference in mm)
+and `address` (nullable until discovered). A single CSC device may provide
+crank events, wheel events or both. With two pinned devices, `cycling`
+records only the crank and `cycling_wheel` has the same metadata for a
+separate wheel sensor with file `cycling-wheel.csv`.
+
+```
+elapsed_ns,wheel_revs,wheel_ticks,crank_revs,crank_ticks,speed_kmh,cadence_rpm,raw_hex
+```
+
+Each row is one CSC Measurement (0x2A5B) with phone reception time and raw
+bytes. The counters are cumulative unsigned 32-bit wheel and 16-bit crank
+revolutions. Event clocks count 1/1024 s ticks modulo 65536 and are local
+to each device. Unavailable or out-of-role fields are blank. A wrong-mode
+packet still retains its raw bytes. Splits keep the same sensor assignments.

@@ -39,7 +39,7 @@ object HeartRate {
 }
 
 class HeartRateMeta(val address: String, val name: String) {
-    fun json() = "{\"address\": ${SessionMeta.q(address)}, \"name\": ${SessionMeta.q(name)}, \"file\": \"heartrate.csv\"}"
+    fun json(file: String = "heartrate.csv") = "{\"address\": ${SessionMeta.q(address)}, \"name\": ${SessionMeta.q(name)}, \"file\": ${SessionMeta.q(file)}}"
 }
 
 /** Raw bytes remain available even when a measurement cannot be decoded. */

@@ -206,6 +206,8 @@ class SessionMeta(
     var wheelMm: Int? = null
     var cyclingAddress: String? = null
     var heartRate: HeartRateMeta? = null
+    var secondHeartRate: HeartRateMeta? = null
+    var wheelAddress: String? = null
 
     fun toJson(): String {
         val sb = StringBuilder()
@@ -221,6 +223,12 @@ class SessionMeta(
             sb.append("  \"cycling\": {\"file\": \"cycling.csv\", \"wheel_mm\": $it, \"address\": ${cyclingAddress?.let { a -> q(a) } ?: "null"}},\n")
         }
         if (heartRateEnabled) sb.append("  \"heart_rate\": ${heartRate?.json() ?: "{\"file\": \"heartrate.csv\"}"},\n")
+        secondHeartRate?.let {
+            sb.append("  \"heart_rate_secondary\": ${it.json(SECOND_HR_FILE)},\n")
+        }
+        wheelAddress?.let {
+            sb.append("  \"cycling_wheel\": {\"file\": \"$WHEEL_FILE\", \"wheel_mm\": $wheelMm, \"address\": ${q(it)}},\n")
+        }
         sb.append("  \"tags\": [")
         tags.forEachIndexed { i, t ->
             sb.append(if (i == 0) "\n" else ",\n")
@@ -295,6 +303,8 @@ class SessionJson(
     val startUtc: Instant? = null,
     val profile: GearProfile? = null,
     val review: RideReview = RideReview(),
+    val primaryHrmName: String? = null,
+    val secondHrmName: String? = null,
 ) {
     class Tag(val address: String, val position: String, val simulated: Boolean)
 
@@ -332,6 +342,8 @@ class SessionJson(
                 },
                 notes = o.optString("notes", ""),
                 activity = activity, gear = gear, profile = profile, review = RideReview.read(o),
+                primaryHrmName = o.optJSONObject("heart_rate")?.optString("name"),
+                secondHrmName = o.optJSONObject("heart_rate_secondary")?.optString("name"),
                 endReason = o.optString("end_reason", "").ifEmpty { null },
                 endDetail = o.optString("end_detail", "").ifEmpty { null },
                 startUtc = try {

@@ -92,6 +92,8 @@ class MainActivity : Activity() {
     private lateinit var standbyBox: LinearLayout
     private lateinit var standbyText: TextView
     private lateinit var standbyHint: TextView
+    private lateinit var secondHrmPicker: Button
+    private lateinit var wheelPicker: Button
     private lateinit var cyclingPicker: Button
     private lateinit var wheelSize: Button
     private val cyclingDevices = mutableMapOf<String, Pair<Long, String>>()
@@ -263,18 +265,11 @@ class MainActivity : Activity() {
         sensors.addView(gpsBox)
         cyclingPicker = Button(this).apply {
             isAllCaps = false
-            setOnClickListener {
-                val nearby = recentCycling()
-                val labels = listOf("Off", "Automatic · first available") +
-                    nearby.map { (addr, device) -> "${device.second} · $addr" }
-                AlertDialog.Builder(this@MainActivity).setTitle("Cycling speed / cadence")
-                    .setItems(labels.toTypedArray()) { _, index ->
-                        val addr = nearby.keys.elementAtOrNull(index - 2)
-                        prefs().edit().putBoolean("record_cycling", index != 0)
-                            .putString("cycling_address", addr).apply()
-                        refresh()
-                    }.setNegativeButton("Cancel", null).show()
-            }
+            setOnClickListener { pickSensor(heart = false, second = false) }
+        }
+        wheelPicker = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener { pickSensor(heart = false, second = true) }
         }
 
         wheelSize = Button(this).apply {
@@ -301,28 +296,25 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("record_hrm", on).apply()
                 hrmPicker.visibility = if (on) View.VISIBLE else View.GONE
+                refresh()
             }
         }
         sensors.addView(hrmBox, lp(dp(4)))
         hrmPicker = Button(this).apply {
             isAllCaps = false
             visibility = if (hrmBox.isChecked) View.VISIBLE else View.GONE
-            setOnClickListener {
-                val addresses = hrmSeenAt.filterValues { SystemClock.elapsedRealtime() - it < 15_000 }.keys.toList()
-                val labels = listOf("Automatic: first available HRM") + addresses.map { "${hrmDevices[it]} · $it" }
-                AlertDialog.Builder(this@MainActivity).setTitle("Heart-rate monitor")
-                    .setItems(labels.toTypedArray()) { _, which ->
-                        prefs().edit().apply {
-                            if (which == 0) { remove("last_hrm"); remove("last_hrm_name") }
-                            else { putString("last_hrm", addresses[which - 1]); putString("last_hrm_name", hrmDevices[addresses[which - 1]]) }
-                        }.apply()
-                    }.setNegativeButton("Cancel", null).show()
-            }
+            setOnClickListener { pickSensor(heart = true, second = false) }
         }
         sensors.addView(hrmPicker)
+        secondHrmPicker = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener { pickSensor(heart = true, second = true) }
+        }
+        sensors.addView(secondHrmPicker)
         hrmStatus = TextView(this).apply { textSize = 15f }
         sensors.addView(hrmStatus, lp(dp(4)))
         sensors.addView(cyclingPicker)
+        sensors.addView(wheelPicker)
         sensors.addView(wheelSize)
         startButton = Button(this).apply {
             text = "Start recording"
@@ -506,8 +498,8 @@ class MainActivity : Activity() {
         tagsHint.text = "Move the ${a.moving} to wake it. Select up to two tags."
         startHint.text = if (useTagsBox.isChecked)
             "After starting, stand still for 2 seconds, then ${a.verb}."
-        else if (!gpsBox.isEnabled) "Record without tags using a heart-rate monitor."
-        else "Record without tags using GPS and/or a heart-rate monitor."
+        else if (!gpsBox.isEnabled) "Record without tags using Bluetooth sensors."
+        else "Record without tags using GPS or Bluetooth sensors."
         tagsHint.visibility = if (useTagsBox.isChecked) View.VISIBLE else View.GONE
         tagList.visibility = if (useTagsBox.isChecked) View.VISIBLE else View.GONE
         standbyButton.visibility = if (useTagsBox.isChecked) View.VISIBLE else View.GONE
@@ -642,21 +634,33 @@ class MainActivity : Activity() {
             val pinned = prefs().getString("cycling_address", null)
             val nearby = recentCycling()
             val device = if (pinned == null) nearby.values.firstOrNull() else nearby[pinned]
-            cyclingPicker.text = "Cycling speed / cadence · " + when {
+            val wheel = prefs().getString("wheel_address", null)
+            wheelPicker.visibility = if (cyclingEnabled() && pinned != null) View.VISIBLE else View.GONE
+            wheelPicker.text = if (wheel == null) "Add separate wheel sensor…"
+                else "Wheel · ${wheel.takeLast(5)} · ${if (wheel in nearby) "nearby" else "not seen"}"
+            val cyclingTitle = if (wheel != null) "Crank" else "Cycling speed / cadence"
+            cyclingPicker.text = "$cyclingTitle · " + when {
                 !cyclingEnabled() -> "off"
-                device != null -> "${device.second} nearby · change…"
+                device != null -> "${device.second} ${pinned?.takeLast(5).orEmpty()} nearby · change…"
                 else -> "${pinned ?: "automatic"} · spin sensor to wake"
             }
             wheelSize.visibility = if (cyclingEnabled() && profilePicker.current?.circumferenceMm == null) View.VISIBLE else View.GONE
             wheelSize.text = "Wheel circumference · ${prefs().getInt("wheel_mm", 2105)} mm (speed only)"
-            hrmPicker.text = prefs().getString("last_hrm_name", null)?.let { "HRM: $it · change…" }
-                ?: "HRM: first available · choose…"
             hrmStatus.visibility = if (hrmBox.isChecked) View.VISIBLE else View.GONE
             val selectedHrm = prefs().getString("last_hrm", null)
-            val recentHrms = hrmSeenAt.filterValues { SystemClock.elapsedRealtime() - it < 15_000 }.keys
+            val second = prefs().getString("secondary_hrm", null)
+            val recentHrms = recentHeartRates().keys
+            hrmPicker.text = if (selectedHrm == null) "HRM: first available · choose…"
+                else "Primary · ${prefs().getString("last_hrm_name", null)} · ${selectedHrm.takeLast(5)}"
+            secondHrmPicker.visibility = if (hrmBox.isChecked && selectedHrm != null) View.VISIBLE else View.GONE
+            secondHrmPicker.text = if (second == null) "Add second HRM…"
+                else "Second · ${prefs().getString("secondary_hrm_name", null)} · ${second.takeLast(5)}"
             hrmStatus.text = when {
                 !hasPermissions() -> "HRM: Bluetooth permissions needed"
                 adapter?.isEnabled != true -> "HRM: Bluetooth is off"
+                second != null -> listOf("Primary" to selectedHrm, "Second" to second).joinToString(" · ") {
+                    (label, addr) -> "$label ${if (addr in recentHrms) "nearby" else "not seen"}"
+                }
                 selectedHrm != null && selectedHrm in recentHrms ->
                     "HRM available nearby: ${hrmDevices[selectedHrm]}"
                 selectedHrm == null && recentHrms.isNotEmpty() ->
@@ -725,8 +729,18 @@ class MainActivity : Activity() {
             if (l.restarts > 0) sb.append(", restarted ").append(l.restarts).append("×")
             rec.logs[l.address]?.let { sb.append("\n  file ").append(size(it.bytes)) }
         }
-        rec.cyclingLink?.let { sb.append("\n\n").append(it.display()) }
-        rec.heartRateLink?.let { sb.append("\n\n").append(it.display()).append("\n  reconnects ").append(it.reconnects) }
+        rec.cyclingLinks.forEachIndexed { i, link ->
+            sb.append("\n\n")
+            if (rec.cyclingLinks.size > 1) sb.append(if (i == 0) "Crank sensor · " else "Wheel sensor · ")
+            sb.append(link.display()).append("\n  reconnects ").append(link.reconnects)
+        }
+        rec.heartRateLinks.forEachIndexed { i, link ->
+            sb.append("\n\n")
+            val device = if (i == 0) rec.meta.heartRate else rec.meta.secondHeartRate
+            if (rec.heartRateLinks.size > 1) sb.append(if (i == 0) "Primary · " else "Second · ")
+            device?.let { sb.append(it.name).append(" · ").append(it.address.takeLast(5)).append('\n') }
+            sb.append(link.display()).append("\n  reconnects ").append(link.reconnects)
+        }
         sb.append("\n\nGPS  ")
         val fix = rec.lastFix
         when {
@@ -883,6 +897,71 @@ class MainActivity : Activity() {
         }).start()
     }
 
+    private fun recentHeartRates() = hrmDevices.filterKeys {
+        SystemClock.elapsedRealtime() - (hrmSeenAt[it] ?: 0) < 15_000
+    }
+
+    /** Pin both devices for a pair so reconnects cannot put the same sensor in both files. */
+    private fun pickSensor(heart: Boolean, second: Boolean) {
+        val firstKey = if (heart) "last_hrm" else "cycling_address"
+        val secondKey = if (heart) "secondary_hrm" else "wheel_address"
+        val first = prefs().getString(firstKey, null)
+        val other = prefs().getString(secondKey, null)
+        val nearby = if (heart) recentHeartRates() else recentCycling().mapValues { it.value.second }
+        val choices = nearby.filterKeys { it != first && it != other }.keys.toList()
+        val labels = buildList {
+            if (second || !heart) add("Off")
+            if (!second) add(if (heart) "Automatic: first available HRM" else "Automatic · first available")
+            if (other != null) add(if (heart) "Swap primary and second" else "Swap crank and wheel")
+        }
+        val title = when {
+            heart -> if (second) "Second heart-rate monitor" else "Primary heart-rate monitor"
+            second -> "Wheel speed sensor"
+            else -> "Cycling speed / cadence"
+        }
+        val items = labels + choices.map { "${nearby[it]} · $it" }
+        val hint = when {
+            second && other != null -> "Choose Off to keep just the first device."
+            second && choices.isEmpty() -> "Wake another sensor, then reopen this list."
+            !second && other != null -> "Automatic selection removes the second sensor."
+            !second && heart -> "Choose a specific monitor to add a second one."
+            !second -> "For two sensors, select the crank sensor first."
+            else -> "Select a different nearby sensor."
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(18), dp(24), dp(8))
+            addView(TextView(context).apply { text = title; textSize = 19f; typeface = Typeface.DEFAULT_BOLD })
+            addView(TextView(context).apply { text = hint; textSize = 15f; setPadding(0, dp(6), 0, 0) })
+        }
+        AlertDialog.Builder(this).setCustomTitle(heading)
+            .setItems(items.toTypedArray()) { _, index ->
+                val address = choices.getOrNull(index - labels.size)
+                val edit = prefs().edit()
+                fun pin(key: String, addr: String?) {
+                    edit.putString(key, addr)
+                    if (heart) {
+                        val oldKey = if (addr == first) firstKey else secondKey
+                        edit.putString("${key}_name", addr?.let { nearby[it] ?: prefs().getString("${oldKey}_name", it) })
+                    }
+                }
+                when {
+                    other != null && index == labels.lastIndex -> {
+                        pin(firstKey, other)
+                        pin(secondKey, first)
+                    }
+                    second -> pin(secondKey, address)
+                    else -> {
+                        if (!heart) edit.putBoolean("record_cycling", index != 0)
+                        pin(firstKey, address)
+                        if (address == null) pin(secondKey, null)
+                    }
+                }
+                edit.apply()
+                refresh()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
     private fun recentCycling() = cyclingDevices.filterValues {
         SystemClock.elapsedRealtime() - it.first < 15_000
     }
@@ -942,16 +1021,18 @@ class MainActivity : Activity() {
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, r: ScanResult) {
             val addr = r.device.address
-            if (r.scanRecord?.serviceUuids?.contains(ParcelUuid(Cycling.SERVICE)) == true) {
+            val services = r.scanRecord?.serviceUuids.orEmpty()
+            val cycling = ParcelUuid(Cycling.SERVICE) in services
+            val heart = ParcelUuid(HeartRate.SERVICE) in services
+            if (cycling) {
                 cyclingDevices[addr] = SystemClock.elapsedRealtime() to
                     (r.scanRecord?.deviceName ?: r.device.name ?: "Cycling sensor")
-                return
             }
-            if (r.scanRecord?.serviceUuids?.contains(ParcelUuid(HeartRate.SERVICE)) == true) {
+            if (heart) {
                 hrmSeenAt[addr] = SystemClock.elapsedRealtime()
                 hrmDevices[addr] = r.scanRecord?.deviceName ?: r.device.name ?: "Heart-rate monitor"
-                return
             }
+            if (cycling || heart) return
             val f = found.getOrPut(addr) {
                 autoSelect(addr)
                 Found(addr, r.scanRecord?.deviceName ?: r.device.name ?: "BladeTag-" +

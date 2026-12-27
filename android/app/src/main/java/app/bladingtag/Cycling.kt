@@ -12,6 +12,17 @@ class Cycling(private val circumferenceMm: Int) {
         val MEASUREMENT: UUID = UUID.fromString("00002a5b-0000-1000-8000-00805f9b34fb")
     }
 
+    enum class Role {
+        SINGLE, CRANK, WHEEL;
+
+        // Preserve the raw packet even when a switchable device is in the wrong mode.
+        fun select(r: Reading?): Reading? = when (this) {
+            SINGLE -> r
+            CRANK -> r?.takeIf { it.crank != null }?.copy(wheel = null, kmh = null)
+            WHEEL -> r?.takeIf { it.wheel != null }?.copy(crank = null, rpm = null)
+        }
+    }
+
     data class Event(val count: Long, val ticks: Int)
     data class Reading(val wheel: Event?, val crank: Event?, val kmh: Double?, val rpm: Double?)
 

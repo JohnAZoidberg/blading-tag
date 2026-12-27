@@ -119,7 +119,15 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
         rateTrend.title = unit.title
         plot(rateTrend, hasTags, unit.rate, colors[0], tr.cyclesPerMin, unit.perCycle)
         plot(speedTrend, hasGps, "km/h", colors[1], tr.speedKmh)
-        plot(heartRateTrend, hasHrm, "bpm", colors[2], tr.heartRateBpm)
+        if (rec.secondHeartRateLink == null) {
+            plot(heartRateTrend, hasHrm, "bpm", colors[2], tr.heartRateBpm)
+        } else {
+            heartRateTrend.visibility = VISIBLE
+            heartRateTrend.set(t, listOf(
+                PlotView.Series("Primary", colors[2], tr.heartRateBpm.copyOfRange(first, tr.size)),
+                PlotView.Series("Second", colors[1], tr.secondBpm.copyOfRange(first, tr.size)),
+            ), start, end)
+        }
         plot(elevationTrend, hasGps, "m", colors[0], tr.elevationM)
 
         if (rec.links != scopeLinks) {

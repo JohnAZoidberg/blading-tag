@@ -66,11 +66,23 @@ internal class RecordedTimeline(context: Context, private val data: RecordedSess
             line(label, units, trace, channel, color, start..end)
         }
 
-        metric("Heart rate", "bpm", data.heartRate, 0, colors[0], 100f)
+        if (data.secondHeartRate.t.isEmpty() && data.secondHrmName == null) {
+            metric("Heart rate", "bpm", data.heartRate, 0, colors[0], 100f)
+        } else {
+            // Identical scales keep a 10 bpm difference meaningful when overlaid.
+            val primary = data.heartRate.channels[0]
+            val second = data.secondHeartRate.channels[0]
+            val peak = (primary.asSequence() + second.asSequence()).filter { it.isFinite() }.maxOrNull() ?: 0f
+            val range = 0f..PlotView.niceCeil(maxOf(100f, peak))
+            if (primary.any { it.isFinite() }) line("Primary · ${data.primaryHrmName ?: "HRM"}",
+                "bpm", data.heartRate, 0, colors[0], range)
+            if (second.any { it.isFinite() }) line("Second · ${data.secondHrmName ?: "HRM"}",
+                "bpm", data.secondHeartRate, 0, Color.parseColor(if (dark) "#ffddaa" else "#3c39c4"), range)
+        }
         metric("GPS speed", "km/h", data.gps, 0, colors[1], 10f)
         metric("Tag cadence", data.unit.rate, data.cadence, 0, colors[2], 20f)
         metric("Crank cadence", "rpm", data.cycling, 1, colors[4], 20f)
-        metric("Wheel speed", "km/h", data.cycling, 0, colors[5], 10f)
+        metric("Wheel speed", "km/h", data.wheel, 0, colors[5], 10f)
         metric("Elevation", "m", data.gps, 1, colors[3], 20f, fit = true)
 
         updatePlot()

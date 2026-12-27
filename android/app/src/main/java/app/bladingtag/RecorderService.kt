@@ -61,11 +61,18 @@ class RecorderService : Service(), TagLink.Listener {
         val links: List<TagLink>,
         val logs: Map<String, TagLog>,
         val gps: GpsLog?,
-        val heartRateLog: HeartRateLog? = null,
-        val cyclingLog: CyclingLog? = null,
-        val cyclingLink: CyclingLink? = null,
-        val heartRateLink: HeartRateLink? = null,
+        val heartRateLinks: List<HeartRateLink>,
+        val cyclingLinks: List<CyclingLink>,
     ) {
+        internal val sensors = SensorLogs(dir, heartRateLinks.size, cyclingLinks.size)
+        val heartRateLink get() = heartRateLinks.firstOrNull()
+        val secondHeartRateLink get() = heartRateLinks.getOrNull(1)
+        val cyclingLink get() = cyclingLinks.firstOrNull()
+        val wheelLink get() = cyclingLinks.lastOrNull()
+        fun stopSensors() {
+            heartRateLinks.forEach { it.stop() }
+            cyclingLinks.forEach { it.stop() }
+        }
         val startElapsedNs get() = meta.startElapsedNs
         @Volatile var lastFix: Location? = null
         @Volatile var stopping = false
@@ -139,7 +146,18 @@ class RecorderService : Service(), TagLink.Listener {
         meta.profile = label.profile
         val prefs = getSharedPreferences("bladingtag", MODE_PRIVATE)
         if (prefs.getBoolean("record_cycling", false)) meta.wheelMm = label.profile?.circumferenceMm ?: prefs.getInt("wheel_mm", 2105)
+        val hearts = sensorAddresses(hrm, hrmAddress, prefs.getString("secondary_hrm", null))
+        val bikes = sensorAddresses(meta.wheelMm != null, prefs.getString("cycling_address", null),
+            prefs.getString("wheel_address", null))
         meta.heartRateEnabled = hrm
+        hrmAddress?.takeIf { hrm }?.let {
+            meta.heartRate = HeartRateMeta(it, prefs.getString("last_hrm_name", null) ?: "Primary HRM")
+        }
+        hearts.getOrNull(1)?.let {
+            meta.secondHeartRate = HeartRateMeta(it, prefs.getString("secondary_hrm_name", null) ?: "Second HRM")
+        }
+        meta.cyclingAddress = bikes.firstOrNull()
+        meta.wheelAddress = bikes.getOrNull(1)
         writeSessionJson(dir, meta)
 
         val logs = addresses.associateWith { TagLog(File(dir, TagLog.fileName(it))) }
@@ -147,37 +165,41 @@ class RecorderService : Service(), TagLink.Listener {
             if (addr == SimulatedTag.ADDRESS) SimulatedTag(this) else GattTag(this, addr, this)
         }
         val gps = if (hasLocation) GpsLog(File(dir, "gps.csv")) else null
-        val hrLog = if (hrm) HeartRateLog(File(dir, "heartrate.csv")) else null
-        val hrLink = if (hrm) HeartRateLink(this, hrmAddress, onDevice = { device ->
-            current?.takeIf { !it.stopping }?.let { r ->
-                synchronized(r.meta) {
-                    r.meta.heartRate = device
-                    writeSessionJson(r.dir, r.meta)
-                }
-                // Automatic selection stays automatic; only the picker pins an address.
-                if (hrmAddress != null) getSharedPreferences("bladingtag", MODE_PRIVATE).edit()
-                    .putString("last_hrm_name", device.name).apply()
-            }
-        }, onPacket = { ns, raw, bpm ->
-            current?.takeIf { !it.stopping }?.let {
-                it.heartRateLog?.append(ns, raw)
-                it.trend.observeHeartRate(bpm)
-            }
-        }) else null
-        val cycling = meta.wheelMm?.let { mm ->
-            CyclingLink(this, prefs.getString("cycling_address", null), mm, { addr, _ ->
-                current?.let { r ->
+        val heartLinks = hearts.mapIndexed { index, address ->
+            HeartRateLink(this, address, onDevice = { device ->
+                current?.takeUnless { it.stopping }?.let { r ->
                     synchronized(r.meta) {
-                        r.meta.cyclingAddress = addr
+                        if (index == 0) r.meta.heartRate = device else r.meta.secondHeartRate = device
+                        writeSessionJson(r.dir, r.meta)
+                    }
+                    if (address != null) prefs.edit()
+                        .putString(if (index == 0) "last_hrm_name" else "secondary_hrm_name", device.name).apply()
+                }
+            }, onPacket = { ns, raw, bpm ->
+                current?.takeUnless { it.stopping }?.let { r ->
+                    r.sensors.hearts[index].append(ns, raw)
+                    if (index == 0) r.trend.observeHeartRate(bpm)
+                }
+            })
+        }
+        val cyclingLinks = bikes.mapIndexed { index, address ->
+            val role = when {
+                bikes.size == 1 -> Cycling.Role.SINGLE
+                index == 0 -> Cycling.Role.CRANK
+                else -> Cycling.Role.WHEEL
+            }
+            CyclingLink(this, address, requireNotNull(meta.wheelMm), role, { addr, _ ->
+                current?.takeUnless { it.stopping }?.let { r ->
+                    synchronized(r.meta) {
+                        if (index == 0) r.meta.cyclingAddress = addr else r.meta.wheelAddress = addr
                         writeSessionJson(r.dir, r.meta)
                     }
                 }
             }, { ns, raw, reading ->
-                current?.takeUnless { it.stopping }?.cyclingLog?.append(ns, raw, reading)
+                current?.takeUnless { it.stopping }?.sensors?.bikes?.get(index)?.append(ns, raw, reading)
             })
         }
-        val rec = Recording(dir, meta, links, logs, gps, hrLog,
-            cycling?.let { CyclingLog(File(dir, "cycling.csv")) }, cycling, hrLink)
+        val rec = Recording(dir, meta, links, logs, gps, heartLinks, cyclingLinks)
         current = rec
 
         wakeLock = getSystemService(PowerManager::class.java)
@@ -185,8 +207,8 @@ class RecorderService : Service(), TagLink.Listener {
             .apply { acquire(12 * 3600 * 1000L) }
         if (gps != null) startGps()
         links.forEach { it.start() }
-        cycling?.start()
-        hrLink?.start()
+        cyclingLinks.forEach { it.start() }
+        heartLinks.forEach { it.start() }
         Log.i(TAG, "recording to $dir with ${addresses.size} tag(s), gps=${gps != null}")
         main.postDelayed(tick, TICK_MS)
         main.postDelayed(liveTick, LIVE_TICK_MS)
@@ -346,8 +368,7 @@ class RecorderService : Service(), TagLink.Listener {
             val rec = current ?: return
             rec.logs.values.forEach { it.flush() }
             rec.gps?.flush()
-            rec.cyclingLog?.flush()
-            rec.heartRateLog?.flush()
+            rec.sensors.flush()
             getSystemService(NotificationManager::class.java)
                 .notify(NOTIFICATION_ID, notification(summary(rec)))
             main.postDelayed(this, TICK_MS)
@@ -377,6 +398,7 @@ class RecorderService : Service(), TagLink.Listener {
                 if (fresh && fix!!.hasSpeed()) fix.speed * 3.6f else Float.NaN,
                 rec.heartRateLink?.liveBpm() ?: Float.NaN,
                 if (fresh && fix!!.hasAltitude()) fix.altitude.toFloat() else Float.NaN,
+                rec.secondHeartRateLink?.liveBpm() ?: Float.NaN,
             )
             if (fresh) Sharing.update(rec)
             main.postDelayed(this, LIVE_TICK_MS)
@@ -408,11 +430,11 @@ class RecorderService : Service(), TagLink.Listener {
             meta.cyclingAddress = old.meta.cyclingAddress
             meta.heartRateEnabled = old.meta.heartRateEnabled
             meta.heartRate = old.meta.heartRate
+            meta.secondHeartRate = old.meta.secondHeartRate
+            meta.wheelAddress = old.meta.wheelAddress
             writeSessionJson(dir, meta)
-            current = Recording(dir, meta, old.links, logs, gps,
-                old.heartRateLog?.let { HeartRateLog(File(dir, "heartrate.csv")) },
-                old.cyclingLog?.let { CyclingLog(File(dir, "cycling.csv")) }, old.cyclingLink,
-                old.heartRateLink).apply { lastFix = old.lastFix }
+            current = Recording(dir, meta, old.links, logs, gps, old.heartRateLinks, old.cyclingLinks)
+                .apply { lastFix = old.lastFix }
         }
         // A packet being appended right now retries into the new log (onRecord).
         save(old, startElapsed, EndReason.SPLIT)
@@ -430,8 +452,7 @@ class RecorderService : Service(), TagLink.Listener {
         if (rec.stopping) return
         rec.stopping = true
         Sharing.end(rec)
-        rec.cyclingLink?.stop()
-        rec.heartRateLink?.stop()
+        rec.stopSensors()
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, notification("Stopping…"))
         locationListener?.let { getSystemService(LocationManager::class.java).removeUpdates(it) }
@@ -464,8 +485,7 @@ class RecorderService : Service(), TagLink.Listener {
         // Killed without a stop (e.g. swiped away on some OEM ROMs): keep what we have.
         current?.let { rec ->
             Sharing.end(rec)
-            rec.cyclingLink?.stop()
-            rec.heartRateLink?.stop()
+            rec.stopSensors()
             rec.links.forEach { it.stop {} }
             save(rec, SystemClock.elapsedRealtimeNanos(), EndReason.SERVICE_DESTROYED)
             current = null
@@ -637,8 +657,7 @@ class RecorderService : Service(), TagLink.Listener {
         private fun save(rec: Recording, endElapsedNs: Long, reason: String, detail: String? = null) {
             rec.logs.values.forEach { it.close() }
             rec.gps?.close()
-            rec.cyclingLog?.close()
-            rec.heartRateLog?.close()
+            rec.sensors.close()
             synchronized(rec.meta) {
                 rec.meta.endElapsedNs = endElapsedNs
                 rec.meta.endReason = reason

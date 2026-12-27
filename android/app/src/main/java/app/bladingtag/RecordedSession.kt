@@ -35,6 +35,10 @@ internal class RecordedSession(summary: Sessions.Summary) {
     val route = mutableListOf<Point>()
     val gps: Trace
     val heartRate: Trace
+    val secondHeartRate: Trace
+    val primaryHrmName = summary.json?.primaryHrmName
+    val secondHrmName = summary.json?.secondHrmName
+    val wheel: Trace
     val crank = CrankStats()
     val cycling: Trace
     val motion: List<Pair<String, Trace>>
@@ -48,6 +52,8 @@ internal class RecordedSession(summary: Sessions.Summary) {
         val gpsFile = File(summary.dir, "gps.csv")
         val cyclingFile = File(summary.dir, "cycling.csv")
         val hrFile = File(summary.dir, "heartrate.csv")
+        val secondFile = File(summary.dir, SECOND_HR_FILE)
+        val wheelFile = File(summary.dir, WHEEL_FILE)
         val tagFiles = summary.tagFiles.sorted().map { File(summary.dir, it) }
         fun firstCsv(file: File) = if (file.isFile) file.useLines {
             it.drop(1).firstOrNull()?.substringBefore(',')?.toLongOrNull()
@@ -56,6 +62,8 @@ internal class RecordedSession(summary: Sessions.Summary) {
             firstCsv(gpsFile)?.let { add(it) }
             firstCsv(cyclingFile)?.let { add(it) }
             firstCsv(hrFile)?.let { add(it) }
+            firstCsv(secondFile)?.let { add(it) }
+            firstCsv(wheelFile)?.let { add(it) }
             for (file in tagFiles) records(file) { ns, _, _ -> add(ns); false }
         }.minOrNull() ?: 0L
         fun seconds(ns: Long) = (ns - origin) / 1e9f
@@ -79,34 +87,42 @@ internal class RecordedSession(summary: Sessions.Summary) {
             }
         }
         gps = gpsSamples.trace()
-        val hrSamples = Samples(1)
-        if (hrFile.isFile) hrFile.useLines { lines ->
-            for (line in lines.drop(1)) {
-                val f = line.split(',', limit = 5)
-                val ns = f[0].toLongOrNull() ?: continue
-                val bpm = f.getOrNull(1)?.toFloatOrNull()?.takeIf {
-                    it.isFinite() && it > 0 && (f.getOrNull(2) != "true" || f.getOrNull(3) == "true")
-                } ?: Float.NaN
-                totals.observeHeartRate(bpm)
-                hrSamples.breakAfter(seconds(ns), 5f)
-                hrSamples.add(seconds(ns), bpm)
+        fun readHeart(file: File, primary: Boolean): Trace {
+            val hrSamples = Samples(1)
+            if (file.isFile) file.useLines { lines ->
+                for (line in lines.drop(1)) {
+                    val f = line.split(',', limit = 5)
+                    val ns = f[0].toLongOrNull() ?: continue
+                    val bpm = f.getOrNull(1)?.toFloatOrNull()?.takeIf {
+                        it.isFinite() && it > 0 && (f.getOrNull(2) != "true" || f.getOrNull(3) == "true")
+                    } ?: Float.NaN
+                    if (primary) totals.observeHeartRate(bpm)
+                    hrSamples.breakAfter(seconds(ns), 5f)
+                    hrSamples.add(seconds(ns), bpm)
+                }
             }
+            return hrSamples.trace()
         }
-        heartRate = hrSamples.trace()
-        val cyclingSamples = Samples(2)
-        if (cyclingFile.isFile) cyclingFile.useLines { lines ->
-            for (line in lines.drop(1)) {
-                val fields = line.split(',', limit = 8)
-                val ns = fields[0].toLongOrNull() ?: continue
-                fun reading(column: Int) = fields.getOrNull(column)?.toFloatOrNull()
-                    ?.takeIf { it.isFinite() && it >= 0 } ?: Float.NaN
-                val rpm = reading(6)
-                fields.getOrNull(3)?.toIntOrNull()?.let { crank.observe(it, rpm) }
-                cyclingSamples.breakAfter(seconds(ns), 5f)
-                cyclingSamples.add(seconds(ns), reading(5), rpm)
+        heartRate = readHeart(hrFile, true)
+        secondHeartRate = readHeart(secondFile, false)
+        fun readCycling(file: File, withCrank: Boolean): Trace {
+            val cyclingSamples = Samples(2)
+            if (file.isFile) file.useLines { lines ->
+                for (line in lines.drop(1)) {
+                    val fields = line.split(',', limit = 8)
+                    val ns = fields[0].toLongOrNull() ?: continue
+                    fun reading(column: Int) = fields.getOrNull(column)?.toFloatOrNull()
+                        ?.takeIf { it.isFinite() && it >= 0 } ?: Float.NaN
+                    val rpm = reading(6)
+                    if (withCrank) fields.getOrNull(3)?.toIntOrNull()?.let { crank.observe(it, rpm) }
+                    cyclingSamples.breakAfter(seconds(ns), 5f)
+                    cyclingSamples.add(seconds(ns), reading(5), rpm)
+                }
             }
+            return cyclingSamples.trace()
         }
-        cycling = cyclingSamples.trace()
+        cycling = readCycling(cyclingFile, true)
+        wheel = if (wheelFile.isFile) readCycling(wheelFile, false) else cycling
         val rates = sortedMapOf<Int, MutableList<Float>>()
         motion = tagFiles.map { file ->
             val samples = Samples(6)
@@ -185,7 +201,8 @@ internal class RecordedSession(summary: Sessions.Summary) {
         distancePerCycle = (metres / repetitions).toFloat()
         end = maxOf(0f, summary.json?.endElapsedNs?.let(::seconds) ?: 0f,
             gps.t.lastOrNull() ?: 0f, heartRate.t.lastOrNull() ?: 0f,
-            cycling.t.lastOrNull() ?: 0f,
+            cycling.t.lastOrNull() ?: 0f, wheel.t.lastOrNull() ?: 0f,
+            secondHeartRate.t.lastOrNull() ?: 0f,
             motion.maxOfOrNull { it.second.t.lastOrNull() ?: 0f } ?: 0f)
         duration = summary.json?.endElapsedNs?.let(::seconds)?.coerceAtLeast(0f) ?: end
     }

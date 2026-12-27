@@ -17,6 +17,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
     private val elapsed = Stat("Elapsed time (h:mm)", "hrs")
     private val status = pageHint("RECORDING")
     private val heartRate = Stat("Heart rate", "bpm")
+    private val secondHeartRate = Stat("Second HRM", "bpm")
     private val wheel = Stat("Wheel speed", "km/h")
     private val crank = Stat("Crank cadence", "rpm")
     private val speed = Stat("Current speed", "km/h", highlight = true)
@@ -30,7 +31,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
     }
 
     init {
-        setupPage(pageHint("Swipe left for time"), speed, wheel, heartRate, crank, distance, cadence)
+        setupPage(pageHint("Swipe left for time"), speed, wheel, heartRate, secondHeartRate, crank, distance, cadence)
     }
 
     private fun pageHint(message: String) = TextView(context).apply {
@@ -66,10 +67,14 @@ class LiveStats(context: Context) : LinearLayout(context) {
         val unit = RateUnit.of(rec.meta.activity)
         val hrm = rec.heartRateLink
         heartRate.show(hrm != null, hrm?.liveBpm() ?: Float.NaN, 0)
+        val second = rec.secondHeartRateLink
+        secondHeartRate.show(second != null, second?.liveBpm() ?: Float.NaN, 0)
         val sensor = rec.cyclingLink
         val reading = sensor?.reading
         val live = reading?.takeIf { sensor.fresh() }
-        wheel.show(reading?.wheel != null, live?.kmh?.toFloat() ?: Float.NaN, 1)
+        val wheelSensor = rec.wheelLink
+        val wheelReading = wheelSensor?.reading
+        wheel.show(wheelReading?.wheel != null, wheelReading?.takeIf { wheelSensor.fresh() }?.kmh?.toFloat() ?: Float.NaN, 1)
         crank.show(reading?.crank != null, live?.rpm?.toFloat() ?: Float.NaN, 0)
         speed.show(rec.gps != null, rec.trend.lastSpeedKmh, 1)
         distance.show(rec.gps != null, if (rec.lastFix == null) Float.NaN else (rec.distanceM / 1000).toFloat(), 2)

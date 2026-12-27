@@ -162,7 +162,7 @@ class HeartRateLink(context: Context, address: String?, onDevice: (HeartRateMeta
 }
 
 class CyclingLink(context: Context, address: String?, val circumferenceMm: Int,
-                  found: (String, String) -> Unit,
+                  val role: Cycling.Role, found: (String, String) -> Unit,
                   private val onPacket: (Long, ByteArray, Cycling.Reading?) -> Unit) :
     MeasurementLink(context, address, "cycling sensor", Cycling.SERVICE, Cycling.MEASUREMENT, found) {
     private var sensor = Cycling(circumferenceMm)
@@ -175,10 +175,15 @@ class CyclingLink(context: Context, address: String?, val circumferenceMm: Int,
         reading = null
     }
     override fun receive(ns: Long, raw: ByteArray): String {
-        reading = sensor.read(ns, raw)
+        val decoded = sensor.read(ns, raw)
+        reading = role.select(decoded)
         lastNs = ns
         onPacket(ns, raw, reading)
-        return if (reading == null) "Invalid cycling measurement" else "Cycling reading stale"
+        return when {
+            decoded == null -> "Invalid cycling measurement"
+            reading == null -> "Check sensor mode · expected ${role.name.lowercase()}"
+            else -> "Cycling reading stale"
+        }
     }
     fun display(): String {
         val r = reading ?: return state

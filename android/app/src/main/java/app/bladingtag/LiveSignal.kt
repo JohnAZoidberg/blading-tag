@@ -182,6 +182,7 @@ class Trend {
     var cyclesPerMin = FloatArray(1024); private set
     var speedKmh = FloatArray(1024); private set
     var heartRateBpm = FloatArray(1024); private set
+    var secondBpm = FloatArray(1024); private set
 
     var elevationM = FloatArray(1024); private set
     var peakSpeedKmh = Float.NaN; private set
@@ -196,18 +197,21 @@ class Trend {
         if (bpm.isFinite() && (peakHeartRateBpm.isNaN() || bpm > peakHeartRateBpm)) peakHeartRateBpm = bpm
     }
 
-    fun add(tS: Float, cycles: Float, speed: Float, heartRate: Float = Float.NaN, altitude: Float = Float.NaN) {
+    fun add(tS: Float, cycles: Float, speed: Float, heartRate: Float = Float.NaN, altitude: Float = Float.NaN,
+            secondHeartRate: Float = Float.NaN) {
         if (size == t.size) {
             t = t.copyOf(size * 2)
             cyclesPerMin = cyclesPerMin.copyOf(size * 2)
             speedKmh = speedKmh.copyOf(size * 2)
             heartRateBpm = heartRateBpm.copyOf(size * 2)
+            secondBpm = secondBpm.copyOf(size * 2)
             elevationM = elevationM.copyOf(size * 2)
         }
         t[size] = tS
         cyclesPerMin[size] = cycles
         speedKmh[size] = speed
         heartRateBpm[size] = heartRate
+        secondBpm[size] = secondHeartRate
         elevationM[size] = altitude
         size++
     }

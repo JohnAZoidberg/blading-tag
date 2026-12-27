@@ -104,8 +104,8 @@ object Sessions {
             }.map { it.name }.toSet(),
             gpsFixes = gpsFixes,
             distanceM = distanceM,
-            hasHeartRate = hasSamples("heartrate.csv"),
-            hasCycling = hasSamples("cycling.csv"),
+            hasHeartRate = hasSamples("heartrate.csv") || hasSamples(SECOND_HR_FILE),
+            hasCycling = hasSamples("cycling.csv") || hasSamples(WHEEL_FILE),
         )
     }
 

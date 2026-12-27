@@ -239,20 +239,27 @@ the computer, `make pull` overwrites it.
 
 ### Cycling speed and cadence
 
-The Android recorder supports one standard Bluetooth LE Cycling Speed and
-Cadence sensor. The Magene S314 uses one mode at a time. Set the mode in
+The Android recorder supports a single Bluetooth LE Cycling Speed and Cadence
+sensor (including a combined sensor) or two separate sensors. The Magene
+S314 uses one mode at a time. Set the mode in
 Magene Utility and disconnect it there before recording.
 
 1. Tap **Cycling speed / cadence** and select **Automatic · first available**.
    Spin the wheel or crank to wake the sensor. Tap the button again to pick a
    specific nearby sensor if there are several. Choose **Off** to disable it.
-2. For speed mode, set **Wheel circumference** to the distance in millimetres
+2. For two sensors, choose the specific **crank** device first. Tap
+   **Add separate wheel sensor** and select the other device in speed mode.
+   Wake them one at a time to identify identical models by address.
+   The wheel picker can swap the two roles or turn off the second sensor.
+   Automatic selection returns to single-sensor mode.
+3. For speed mode, set **Wheel circumference** to the distance in millimetres
    the wheel travels in one full turn. A selected bike's circumference takes
    precedence. If unspecified, the Home screen offers a separate setting
    that defaults to 2105 mm. Cadence mode ignores this setting.
-3. Start recording. Turn off **Tags** if riding without a tag.
+4. Start recording. Turn off **Tags** if riding without a tag.
    Wheel speed (km/h) or crank cadence (rpm) appears after two distinct events.
-   Swipe left twice for connection status. Recording continues if the sensor is absent.
+   Swipe left twice for connection status and mode warnings. Recording continues
+   if either sensor is absent. GPS remains the source of ride distance.
 
 Open a saved session to see **Crank cadence** (rpm) or **Wheel speed**
 (km/h) on the timeline when readings are available. Each has its own
@@ -266,7 +273,8 @@ A single turn without a valid rate counts toward revolutions only.
 Session exports
 include `cycling.csv` with phone elapsed nanoseconds, cumulative revolution
 counts, event times in 1/1024 s ticks, derived readings and raw BLE packets.
-Blank values mean unavailable. The sensor address and wheel circumference
+In two-sensor mode, crank data stays in `cycling.csv` and wheel data goes to
+`cycling-wheel.csv`. Blank values mean unavailable. The sensor addresses and wheel circumference
 are in `session.json`. The [host cycling report](../host/README.md#crank-cadence-and-gearing)
 uses crank events from this CSV and the saved bike profile to estimate gear
 ratios and show time in each gear.
@@ -286,6 +294,15 @@ address changes, choose **Automatic: first available HRM** again. If an older
 app version remembered a monitor you never explicitly selected, choose Automatic
 once to clear that saved address.
 
+For two monitors, choose a specific **primary** monitor, then tap **Add second
+HRM** and select the other device. Use either picker to swap the roles, or
+choose **Off** in the second picker to keep only the primary. Automatic
+selection clears the second monitor. The primary supplies summary statistics,
+live sharing and normal ride analysis even if it drops out. Both monitors
+have their own live reading, connection status and line on the heart-rate
+chart. In a saved recording, toggle either line on the timeline to compare
+them on the same scale. The two cycling sensors can be used at the same time.
+
 The foreground recording service connects independently of the tags and GPS.
 It retries failed scans/connections/subscriptions and dropped links automatically,
 with a 10 s retry delay and 30 s scan/setup/no-notification timeout. Every new
@@ -298,10 +315,10 @@ A missing HRM never blocks or ends the tag recording. Standby connects the HRM
 when a tag starts recording and releases it when recording ends.
 
 `heartrate.csv` stores reception timestamps, bpm, contact state, optional energy,
-RR ticks and raw measurement bytes (PROTOCOL.md §2.5). Splitting sessions keeps
-the HRM connection and switches files. Export/pull includes the new file.
-The host's `load_session()` exposes notification rows as `session.heart_rate`;
-old sessions return an empty list. Host heart-rate charts and HRV analysis are not added yet.
+RR ticks and raw measurement bytes (PROTOCOL.md §2.5). The second monitor
+uses `heartrate-secondary.csv`. Splitting keeps connections and opens fresh
+files. Export and pull include both streams, including personal measurements
+and device identifiers.
 
 ## Temporary route links
 
