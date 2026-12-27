@@ -30,7 +30,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
     }
 
     init {
-        setupPage(pageHint("Swipe left for time"), heartRate, wheel, crank, speed, distance, cadence)
+        setupPage(pageHint("Swipe left for time"), speed, wheel, heartRate, crank, distance, cadence)
     }
 
     private fun pageHint(message: String) = TextView(context).apply {
