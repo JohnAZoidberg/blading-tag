@@ -239,7 +239,8 @@ class MainActivity : Activity() {
         tagsBox.addView(tagList, lp(dp(8)))
         gpsBox = CheckBox(this).apply {
             textSize = 15f
-            isChecked = prefs().getBoolean(PREF_GPS, true)
+            isEnabled = packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS)
+            isChecked = isEnabled && prefs().getBoolean(PREF_GPS, true)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean(PREF_GPS, on).apply()
                 if (on && !hasLocation()) requestPermissions(arrayOf(LOCATION), REQ_PERMISSIONS)
@@ -466,13 +467,15 @@ class MainActivity : Activity() {
         gearField.setText(prefs().getString(PREF_GEAR + a.key, ""))
         gearField.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, gearNames(a)))
         tagsHint.text = "Move the ${a.moving} to wake the tag. Tick one tag, or two (one per foot)."
-        gpsBox.text = "Record GPS (speed, " + when (a) {
+        gpsBox.text = if (!gpsBox.isEnabled) "Record GPS (no GPS receiver)"
+        else "Record GPS (speed, " + when (a) {
             ActivityKind.WALKING -> "to check the stride length)"
             ActivityKind.CYCLING -> "for distance per crank turn)"
             else -> "for distance per push)"
         }
         startHint.text = if (useTagsBox.isChecked)
             "After starting, stand still for 2 seconds, then ${a.verb}."
+        else if (!gpsBox.isEnabled) "Record without tags using a heart-rate monitor."
         else "Record without tags using GPS and/or a heart-rate monitor."
         tagsHint.visibility = if (useTagsBox.isChecked) View.VISIBLE else View.GONE
         tagList.visibility = if (useTagsBox.isChecked) View.VISIBLE else View.GONE
@@ -1353,7 +1356,7 @@ class MainActivity : Activity() {
 
     /** REQUIRED, plus location if GPS recording is switched on. */
     private fun wantedPermissions() =
-        if (prefs().getBoolean(PREF_GPS, true)) REQUIRED + LOCATION else REQUIRED
+        if (gpsBox.isChecked) REQUIRED + LOCATION else REQUIRED
 
     private fun prefs() = getSharedPreferences("bladingtag", MODE_PRIVATE)
 

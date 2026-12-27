@@ -43,7 +43,8 @@ locked phone can use the full app, including session history and settings.
    recording runs in a foreground service, and its notification has a Stop
    button. Untick **Record GPS** to record without location. The session
    then has no `gps.csv`, so there is no speed or distance per push. The
-   choice is remembered. The live speed, distance and metres-per-cycle
+   choice is remembered. On devices without a GPS receiver, **Record GPS**
+   is unchecked and grayed out. The live speed, distance and metres-per-cycle
    numbers and speed chart are hidden when GPS recording is off; with GPS
    on, they stay visible while waiting for a speed fix.
 3. The recording screen hides Android’s system bars and fills the display.
