@@ -326,6 +326,8 @@ class Session:
     heart_rate: list[dict] = field(default_factory=list)  # one row per notification
 
     cycling_csv: bytes | None = None  # optional Bluetooth CSC notifications
+    second_heart_rate: list[dict] = field(default_factory=list)
+    wheel_csv: bytes | None = None
 
     @property
     def start_utc(self) -> datetime:
@@ -405,8 +407,10 @@ def load_session(path: str | Path) -> Session:
     simulated = any(t.meta.simulated for t in tags) or folder.read("sim_truth.json") is not None
     hr_meta = meta.get("heart_rate") or {}
     hr_raw = folder.read(hr_meta.get("file", "heartrate.csv"))
+    second = folder.read("heartrate-secondary.csv")
     return Session(Path(path), meta, tags, _parse_gps(gps_raw) if gps_raw else None, simulated,
-                   _parse_heart_rate(hr_raw) if hr_raw else [], folder.read("cycling.csv"))
+                   _parse_heart_rate(hr_raw) if hr_raw else [], folder.read("cycling.csv"),
+                   _parse_heart_rate(second) if second else [], folder.read("cycling-wheel.csv"))
 
 
 

@@ -14,13 +14,13 @@ from pathlib import Path
 import numpy as np
 
 from .session import Session, load_session
+from . import cycling_sensors
 from .cycling_gears import crank_analysis, highlights
 from .cycling_shifts import uphill
 from .cycling_signals import cadence_track
 from .cycling_correlations import behavior_correlations
 
 GPS_HOLD_S = 10.0
-HR_HOLD_S = 5.0
 MOVING_MPS = 1.0
 
 
@@ -42,16 +42,22 @@ def analyze(path: str | Path | Session, *, bike=None, wheel_mm=None, lag_s=0., f
     origin = sess.start_elapsed_ns
     gps = sess.gps
     gt = np.array([]) if gps is None else (gps['elapsed_ns'] - origin) / 1e9
-    rows = sorted(sess.heart_rate, key=lambda r: r['elapsed_ns'])
-    ht = np.array([(r['elapsed_ns'] - origin) / 1e9 for r in rows])
+    dual = bool(sess.second_heart_rate or 'heart_rate_secondary' in sess.meta)
+    wheel_t, wheel_kmh = cycling_sensors.wheel_samples(sess)
     crank = crank_analysis(sess, bike, wheel_mm, lag_s)
     end = sess.meta.get('end_elapsed_ns')
-    duration = max(0., (int(end) - origin) / 1e9) if end else max([crank['end'] if crank else 0., *gt, *ht])
+    if end:
+        duration = max(0., (int(end) - origin) / 1e9)
+    else:
+        last_hr = max((r['elapsed_ns'] for rows in (sess.heart_rate, sess.second_heart_rate)
+                       for r in rows), default=origin)
+        duration = max(0., crank['end'] if crank else 0., max(gt, default=0.),
+                       max(wheel_t, default=0.), (last_hr - origin) / 1e9)
     # A one-second grid makes all totals explicitly time weighted and leaves gaps blank.
     t = np.arange(0., duration, 1.)
     dt = np.minimum(1., duration - t)
     n = len(t)
-    speed, lat, lon, acc, hr = [np.full(n, np.nan) for _ in range(5)]
+    speed, lat, lon, acc = [np.full(n, np.nan) for _ in range(4)]
     if len(gt):
         order = np.argsort(gt, kind='stable')
         gt, gps = gt[order], gps[order]
@@ -66,13 +72,11 @@ def analyze(path: str | Path | Session, *, bike=None, wheel_mm=None, lag_s=0., f
         good_pos = valid & np.isfinite(gps['lat'][safe]) & np.isfinite(gps['lon'][safe]) & (np.abs(gps['lat'][safe]) <= 90) & (np.abs(gps['lon'][safe]) <= 180) & np.isfinite(gps['h_acc_m'][safe]) & (gps['h_acc_m'][safe] >= 0) & (gps['h_acc_m'][safe] <= 30)
         for target, field in ((lat, 'lat'), (lon, 'lon'), (acc, 'h_acc_m')):
             target[good_pos] = gps[field][safe][good_pos]
-    if len(ht):
-        ix = np.searchsorted(ht, t, side='right') - 1
-        safe = np.maximum(ix, 0)
-        hv = np.array([r.get('bpm') or np.nan for r in rows])
-        contact = np.array([r.get('contact_detected') is not False for r in rows])
-        valid = (ix >= 0) & (t - ht[safe] < HR_HOLD_S) & contact[safe] & (hv[safe] >= 25) & (hv[safe] <= 240)
-        hr[valid] = hv[safe][valid]
+    hr = cycling_sensors.heart_grid(t, sess.heart_rate, origin)
+    if dual:
+        second = cycling_sensors.heart_grid(t, sess.second_heart_rate, origin)
+    if len(wheel_t):
+        wheel = cycling_sensors.hold_samples(t, wheel_t, wheel_kmh)
     moving = speed >= MOVING_MPS
     known = np.isfinite(speed)
     distance = np.cumsum(np.where(known, speed * dt, 0.))
@@ -178,11 +182,16 @@ def analyze(path: str | Path | Session, *, bike=None, wheel_mm=None, lag_s=0., f
                              speed=med(speed*3.6), hr=med(hr), lat=med(lat), lon=med(lon), distance=float(distance[b-1]/1000),
                              cadence=float(np.median([r['rpm'] for r in cr])) if cr else None,
                              development=float(np.median([r['speed_kmh']/3.6*60/r['rpm'] for r in cr])) if cr else None))
+        if dual:
+            timeline[-1]['hr_second'] = med(second)
+        if len(wheel_t):
+            timeline[-1]['wheel'] = med(wheel)
         if crank:
             timeline[-1].update(crank_track.get(a, {}))
     return _finite(dict(crank=crank, session=sess.path.name, start_utc=sess.meta['start_utc'], gear=sess.gear,
                         summary=summary, findings=findings, timeline=timeline, splits=splits, stops=stops,
                         speed_matched_hr=comparison,
+                        hr_comparison=cycling_sensors.compare(sess, hr, second, dt, timeline, bool(crank)) if dual else None,
                         behavior=behavior_correlations(timeline, stops),
                         methods=[
                             'Behavior correlations use disjoint 30 s blocks: at least five paired five-second speed/HR bins at ≥8 km/h; cadence needs three accepted bins. Spearman r requires ≥10 blocks and variation in both measures. Break-crossing blocks are excluded from leg comparisons. Adjacent blocks remain dependent; no significance tests or causal effects are claimed.',

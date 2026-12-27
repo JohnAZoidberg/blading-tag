@@ -412,6 +412,31 @@ these associations do not establish an efficient cadence or a causal effect.
 The page includes the recording's quality
 and the calculation methods; missing data stays missing.
 
+### Comparing sensors on one ride
+
+For rides recorded with two HRMs, the same `cycling-report` command adds
+**Heart-rate monitors**. Both lines use one bpm scale. Zoom by selecting
+a time range in **Along the ride**. The comparison cards always cover the
+full ride. They show simultaneous usable time, the signed difference
+(second minus primary), mean absolute difference and agreement within
+5 bpm. Only the primary supplies the regular ride statistics. Check each
+sensor's unavailable time for dropouts or poor contact.
+
+An exploratory timing estimate compares ten-second changes over offsets
+of ±15 seconds. It requires at least 120 paired changes, variation of at
+least 2 bpm (standard deviation), a correlation of at least 0.6 and a peak
+clear of other offsets by 0.02 outside ±2 seconds. A positive lag means the
+second monitor trails the primary. Reception delay and device smoothing
+can contribute. With a crank sensor the page flags runs of at least six
+complete five-second bins where one monitor stays within 3 bpm of crank
+rpm or twice rpm and disagrees with the other by at least 10 bpm. Select a
+flag to inspect it. These are clues for investigating cadence lock.
+
+Choose **Wheel speed** in **Along the ride** to compare wheel and GPS
+speed when available. GPS still supplies distance and gear estimates.
+`load_session()` keeps the original `heart_rate` and `cycling_csv` and
+exposes optional `second_heart_rate` and `wheel_csv` in both folders and ZIPs.
+
 Distance comes from GPS speed integrated over time, with poor fixes and long
 gaps excluded, rather than adding position jitter at stops. Heart-rate averages
 are weighted by time, reject zero BPM and lost skin contact, and don't bridge

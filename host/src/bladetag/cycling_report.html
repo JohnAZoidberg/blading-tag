@@ -5,6 +5,21 @@
 </style><main><div class="eyebrow">Ride laboratory · Cycling</div><h1 id="title"></h1><div class="muted" id="meta"></div><div id="jumps" class="controls"></div><div class="cards" id="cards"></div>
 <section class="panel"><h2>What this ride shows</h2><div id="findings" class="findings"></div></section>
 <!--REVIEW-->
+<section id="hr-compare" class="panel" hidden>
+<div class="controls"><h2 style="margin:0 auto 0 0">Heart-rate monitors</h2><button id="hr-reset">Whole ride</button></div>
+<div id="hr-labels" class="legend" style="overflow-wrap:anywhere"></div>
+<canvas id="hr-overlay" style="height:235px" aria-label="Primary and second monitor on the same bpm scale"></canvas>
+<div id="hr-cursor" class="readout"></div>
+<div id="hr-stats" class="cards"></div>
+<p id="hr-delay"></p><div id="hr-matches" class="controls"></div>
+<details><summary>How the monitors are compared</summary>
+<p>The plot follows the selected time range and shows five-second medians. The numbers cover the whole recording.
+On each elapsed second, use the last valid reading for under five seconds. Zero, lost contact and out-of-range readings
+break the line. Only simultaneous usable time contributes to the differences. Positive values mean the second monitor reads higher.</p>
+<p>Timing compares ten-second changes at offsets up to 15 seconds with at least 120 usable changes.
+Weak, flat or ambiguous results stay blank. Radio timing and smoothing can also cause a delay.
+No time shift is applied to the reported differences. Neither device is treated as ground truth.</p>
+</details></section>
 <!--CRANK-->
 <section class="panel" id="along"><div class="controls"><h2 style="margin:0 auto 0 0">Along the ride</h2><button id="reset">Whole ride</button><span class="legend"><span class="green">● GPS speed</span> · <span class="orange">●</span></span><select id="track"><option value="hr">Heart rate</option><option value="cadence">Cadence</option><option value="development">Estimated metres/turn</option></select><span class="legend">grey: low speed</span></div><p class="muted">Drag across the chart to select a time range. Click the route or a kilometre row to jump there. Double-click to reset.</p><canvas id="timeline" style="height:270px" aria-label="Speed and heart rate over time"></canvas><div class="readout" id="readout"></div></section>
 <div class="grid"><section class="panel" id="map-panel"><div class="controls"><h2 style="margin:0 auto 0 0">The route</h2><label>Colour by <select id="colour"><option value="speed">Speed</option><option value="hr">Heart rate</option><option value="t">Elapsed time</option><option value="cadence">Cadence</option><option value="development">Estimated metres/turn</option></select></label></div><canvas id="route" style="height:380px" aria-label="Offline route coloured by selected measure"></canvas><div class="legend" id="scale"></div><small>North up · local distance projection · no map tiles needed. White dot follows the timeline cursor. Gaps are left disconnected.</small></section>
@@ -30,9 +45,71 @@ function timeline(){const [c,w,h]=setup('timeline'),maxSpeed=Math.max(40,...P.fi
 function colour(v,lo,hi){const f=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));return `rgb(${Math.round(100+155*f)},${Math.round(220-70*f)},${Math.round(170-60*f)})`}
 function route(){const [c,w,h]=setup('route');routePoints=[];const pp=P.filter(p=>present(p.lat)&&present(p.lon));if(!pp.length){c.fillStyle='#9db1b4';c.fillText('No accurate route positions available',20,40);return}const lat0=pp.reduce((s,p)=>s+p.lat,0)/pp.length,lon0=pp[0].lon,kx=111320*Math.cos(lat0*Math.PI/180),ky=111320;const coords=pp.map(p=>[(p.lon-lon0)*kx,(p.lat-lat0)*ky]),xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1]),xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys),scale=Math.min((w-40)/(xmax-xmin||1),(h-40)/(ymax-ymin||1)),x=v=>w/2+(v-(xmin+xmax)/2)*scale,y=v=>h/2-(v-(ymin+ymax)/2)*scale,key=$('colour').value,vals=P.filter(selected).map(p=>p[key]).filter(present),lo=vals.length?Math.min(...vals):0,hi=vals.length?Math.max(...vals):1;let prev=null;pp.forEach((p,i)=>{const q={p,x:x(coords[i][0]),y:y(coords[i][1])};routePoints.push(q);if(prev&&p.t-prev.p.t<=6){c.strokeStyle=selected(p)&&present(p[key])?colour(p[key],lo,hi):'#334448';c.lineWidth=selected(p)?3:1.5;c.beginPath();c.moveTo(prev.x,prev.y);c.lineTo(q.x,q.y);c.stroke()}prev=q});if(hover){const q=routePoints.reduce((a,b)=>Math.abs(a.p.t-hover.t)<Math.abs(b.p.t-hover.t)?a:b);c.fillStyle='white';c.beginPath();c.arc(q.x,q.y,5,0,Math.PI*2);c.fill()}c.fillStyle='#9db1b4';c.font='12px system-ui';c.fillText('N ↑',w-38,18);const metres=Math.pow(10,Math.floor(Math.log10((w/4)/scale)));c.fillRect(20,h-18,metres*scale,2);c.fillText(`${fmt(metres,0)} m`,20,h-24);$('scale').textContent=key==='t'?`${time(lo)} → ${time(hi)}`:`${fmt(lo)} → ${fmt(hi)} ${metrics[key]?.unit||''}`}
 function scatter(){const [c,w,h]=setup('scatter'),xkey=$('scatter-x').value,ykey=$('scatter-y').value,xm=metrics[xkey],ym=metrics[ykey],pp=P.filter(p=>selected(p)&&present(p[xkey])&&present(p[ykey])&&present(p.speed)&&p.speed>=3.6),mx=Math.max(xm.max,...pp.map(p=>p[xkey])),my=Math.max(ym.max,...pp.map(p=>p[ykey])),a=axes(c,w,h,mx,my,`${xm.label} · ${xm.unit}`,`${ym.label} · ${ym.unit}`);pp.forEach(p=>{c.fillStyle=colour(p.t,0,S.duration_s);c.globalAlpha=.45;c.beginPath();c.arc(a.x(p[xkey]),a.y(p[ykey]),2.4,0,Math.PI*2);c.fill()});c.globalAlpha=1;for(let i=0;i<=4;i++)c.fillText(fmt(mx*i/4,0),a.x(mx*i/4)-6,h-18);if(!pp.length)c.fillText('No paired moving samples in this range',55,45)}
+function monitorPanel(m){
+  $('hr-compare').hidden=false;
+  const link=document.createElement('a');link.textContent='Heart-rate monitors';link.href='#hr-compare';$('jumps').append(link);
+  const sources=[['Primary',m.primary,'hr','#9de6ae'],['Second',m.second,'hr_second','#ffad82']];
+  for(const [label,sensor,key,color] of sources){
+    const row=document.createElement('div');row.style.color=color;
+    row.textContent='● '+label+' · '+sensor.name+' · '+time(sensor.seconds)+' usable · '+time(sensor.missing)+' unavailable';
+    $('hr-labels').append(row);
+  }
+  const bpm=v=>present(v)?fmt(v)+' bpm':'—';
+  for(const [label,value] of [['Paired time',time(m.paired_s)],['Mean difference',(m.bias>0?'+':'')+bpm(m.bias)],
+      ['Mean absolute difference',bpm(m.mae)],['Within 5 bpm',present(m.within5)?pct(m.within5):'—']]){
+    const card=document.createElement('div');card.className='card';
+    const strong=document.createElement('strong'),caption=document.createElement('span');
+    strong.textContent=value;caption.textContent=label;card.append(strong,caption);$('hr-stats').append(card);
+  }
+  $('hr-delay').textContent=!m.paired_s?'No simultaneous usable readings.':
+    m.lag_s===null?'Timing estimate inconclusive.':m.lag_s===0?'No detectable delay at one-second resolution.':
+    'Changes on the second monitor appear about '+Math.abs(m.lag_s)+' s '+(m.lag_s>0?'later':'earlier')+' than on the primary.';
+  if(m.cadence_matches){
+    const note=document.createElement('span');note.className='muted';
+    note.textContent='Cadence check · '+m.cadence_matches.length+' intervals within 3 bpm of crank rpm or twice rpm for ≥30 s while the monitors differ by ≥10 bpm. Coincidence alone cannot establish cadence lock.';
+    $('hr-matches').append(note);
+    for(const event of m.cadence_matches){
+      const button=document.createElement('button');
+      button.textContent=event.side+' · '+event.factor+'× · '+time(event.start)+' · '+event.seconds+' s';
+      button.onclick=()=>{range=[Math.max(0,event.start-30),Math.min(S.duration_s,event.start+event.seconds+30)];draw()};
+      $('hr-matches').append(button);
+    }
+  }
+  $('hr-reset').onclick=reset;
+  const canvas=$('hr-overlay');
+  canvas.onpointermove=e=>{
+    const fraction=Math.max(0,Math.min(1,(e.offsetX-46)/(canvas.clientWidth-91)));
+    const t=range[0]+fraction*(range[1]-range[0]),p=P[Math.floor(t/5)];
+    if(p)$('hr-cursor').textContent=time(p.t)+' · Primary '+bpm(p.hr)+' · Second '+bpm(p.hr_second);
+  };
+  return ()=>{
+    const [c,w,h]=setup('hr-overlay'),span=range[1]-range[0]||1;
+    const points=P.filter(selected);
+    const peak=points.reduce((v,p)=>Math.max(v,p.hr||0,p.hr_second||0),100);
+    const a=axes(c,w,h,span,20*Math.ceil(peak/20),'Elapsed minutes','bpm');
+    for(const [,,key,color] of sources){
+      c.strokeStyle=color;c.lineWidth=2;c.beginPath();let last=false;
+      for(const p of points){
+        if(!present(p[key])){last=false;continue}
+        const x=a.x(p.t-range[0]),y=a.y(p[key]);
+        if(last)c.lineTo(x,y);else c.moveTo(x,y);
+        last=true;
+      }
+      c.stroke();
+    }
+    c.fillStyle='#9db1b4';
+    for(let i=0;i<=4;i++)c.fillText(fmt((range[0]+span*i/4)/60),a.x(span*i/4)-10,h-18);
+    $('hr-cursor').textContent=time(range[0])+' – '+time(range[1])+' · Move over the plot for bpm';
+  };
+}
+if(P.some(p=>present(p.wheel))){
+  metrics.wheel={label:'Wheel speed',unit:'km/h',max:40};
+  $('track').add(new Option('Wheel speed','wheel'));
+}
+const drawMonitors=D.hr_comparison?monitorPanel(D.hr_comparison):null;
 const drawCrank=D.crank?crankPanel():null;
-function draw(){timeline();route();scatter();drawCrank?.()}
-function choose(p){hover=p;$('readout').textContent=`${time(p.t)} elapsed · ${fmt(p.distance,2)} km · ${fmt(p.speed)} km/h · ${fmt(p.hr,0)} bpm · ${fmt(p.cadence)} rpm · ${fmt(p.development,2)} estimated m/turn`;timeline();route()}
+function draw(){timeline();route();scatter();drawCrank?.();drawMonitors?.()}
+function choose(p){hover=p;$('readout').textContent=`${time(p.t)} elapsed · ${fmt(p.distance,2)} km · ${fmt(p.speed)} km/h · ${fmt(p.hr,0)} bpm · ${fmt(p.cadence)} rpm · ${fmt(p.development,2)} estimated m/turn`+(present(p.wheel)?' · Wheel '+fmt(p.wheel)+' km/h':'');timeline();route()}
 function xTime(x){const w=$('timeline').getBoundingClientRect().width;return range[0]+Math.max(0,Math.min(1,(x-46)/(w-91)))*(range[1]-range[0])}
 $('timeline').addEventListener('pointerdown',e=>{drag={a:e.offsetX,b:e.offsetX};$('timeline').setPointerCapture(e.pointerId)});$('timeline').addEventListener('pointermove',e=>{if(drag){drag.b=e.offsetX;timeline()}const t=xTime(e.offsetX);if(P.length)choose(P.reduce((a,b)=>Math.abs(a.t-t)<Math.abs(b.t-t)?a:b))});$('timeline').addEventListener('pointerup',()=>{if(drag&&Math.abs(drag.a-drag.b)>8){range=[xTime(Math.min(drag.a,drag.b)),xTime(Math.max(drag.a,drag.b))]}drag=null;draw()});$('timeline').addEventListener('pointercancel',()=>{drag=null;draw()});function reset(){range=[0,S.duration_s];hover=null;draw()}$('reset').onclick=reset;$('timeline').ondblclick=reset;$('colour').onchange=route;$('track').onchange=timeline;$('scatter-x').onchange=scatter;$('scatter-y').onchange=scatter;
 $('route').onclick=e=>{if(!routePoints.length)return;const q=routePoints.reduce((a,b)=>(a.x-e.offsetX)**2+(a.y-e.offsetY)**2<(b.x-e.offsetX)**2+(b.y-e.offsetY)**2?a:b);choose(q.p);range=[Math.max(0,q.p.t-120),Math.min(S.duration_s,q.p.t+120)];draw()};
