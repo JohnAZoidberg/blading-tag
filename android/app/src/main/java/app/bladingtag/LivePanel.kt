@@ -152,13 +152,37 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
         val hasGps = data.gps.t.isNotEmpty()
         val hasHrm = data.heartRate.t.isNotEmpty()
         showTotals(data.totals, hasGps, hasHrm)
-        val duration = stat("Duration", "").apply { showText(clock(data.duration), true) }
-        stats.removeView(duration)
-        stats.addView(duration, 0)
-        val distance = stat("Distance", "km")
-        distance.show(distanceM != null, ((distanceM ?: 0.0) / 1000).toFloat(), 2)
+        fun section(title: String) {
+            val top = if (stats.childCount == 0) 0 else dp(12)
+            stats.addView(TextView(context).apply {
+                text = title
+                typeface = Typeface.DEFAULT_BOLD
+                textSize = 16f
+                isAccessibilityHeading = true
+                setPaddingRelative(0, top, 0, dp(3))
+            })
+        }
+
+        stats.removeAllViews()
+        section("Overview")
+        stat("Duration", "").showText(clock(data.duration), true)
+        distanceM?.let { stat("Distance", "km").show(true, (it / 1000).toFloat(), 2) }
+        stats.addView(peakSpeed)
+        stats.addView(peakHeartRate)
+        stats.addView(distancePerCycle)
+
+        if (hasGps) {
+            section("Elevation")
+            stats.addView(peakElevation)
+            stats.addView(ascent)
+            stats.addView(descent)
+        }
+
         val crank = data.crank
-        if (crank.turns > 0) stat("Crank revolutions", "").showText(crank.turns.toString(), true)
+        if (crank.turns > 0) {
+            section("Pedaling")
+            stat("Crank revolutions", "").showText(crank.turns.toString(), true)
+        }
         if (crank.seconds > 0) {
             stat("Pedaling time", "").showText(clock(crank.seconds.toFloat()), true)
             stat("Average cadence", "rpm").show(true, crank.average, 1)

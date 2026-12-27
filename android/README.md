@@ -213,7 +213,8 @@ Magene Utility and disconnect it there before recording.
 
 Open a saved session to see **Crank cadence** (rpm) or **Wheel speed**
 (km/h) on the timeline when readings are available. Each has its own
-checkbox, separate from GPS speed and tag cadence. **Stats** shows crank
+checkbox, separate from GPS speed and tag cadence. **Stats** groups ride metrics under
+**Overview**, **Elevation** and **Pedaling** when available. **Pedaling** shows crank
 revolutions, estimated pedaling time and average, median and peak crank
 cadence. Average and median are weighted by pedaling time. The app counts
 each new crank event once, so repeated readings while coasting add no time.
