@@ -322,20 +322,26 @@ def _gap_altitude(t, d, raw, gaps):
     return fill
 
 
-def analyze(path: str | Path | Session, roads=None) -> dict:
-    """``roads``: None fetches OpenStreetMap roads for GPS gaps, False skips that,
-    or a callable returning ways (see road_fill.fill_gaps)."""
-    sess = path if isinstance(path, Session) else load_session(path)
-    filled, gaps = fill_gaps(sess, roads)
-    base = cycling.analyze(filled)
-    tl = base['timeline']
+def timeline_terrain(sess, tl, gaps=()):
+    """Profile on a cycling timeline. Only the map supplies reconstructed gaps."""
     col = lambda k: np.array([np.nan if r[k] is None else r[k] for r in tl], float)
     t, d = col('t'), col('distance') * 1000
     speed, hr, lat, lon = col('speed'), col('hr'), col('lat'), col('lon')
     raw = _bin_altitude(sess, len(tl))         # real fixes only
     raw[~(np.isfinite(lat) & np.isfinite(lon))] = np.nan
     fill = _gap_altitude(t, d, raw, gaps)
-    terrain, findings, points, climbs, bands = _terrain(t, d, speed, hr, lat, lon, raw, fill)
+    return _terrain(t, d, speed, hr, lat, lon, raw, fill)
+
+
+def analyze(path: str | Path | Session, roads=None) -> dict:
+    """``roads``: None fetches OpenStreetMap roads for GPS gaps, False skips that,
+    or a callable returning ways (see road_fill.fill_gaps)."""
+    sess = path if isinstance(path, Session) else load_session(path)
+    filled, gaps = fill_gaps(sess, roads)
+    base = cycling.analyze(filled)
+    terrain, findings, points, climbs, bands = timeline_terrain(sess, base['timeline'], gaps)
+    t, d, hr = (np.array([r[k] for r in base['timeline']], float) for k in ('t', 'distance', 'hr'))
+    d *= 1000
     alt = np.array([np.nan if v is None else v for v in points['alt']], float)
     rests = rest_stops(base['stops'], t, d, hr, alt)
     summary = dict(base['summary'], **terrain, rests=len(rests), rest_s=sum(r['duration_s'] for r in rests))

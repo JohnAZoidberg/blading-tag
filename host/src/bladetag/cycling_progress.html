@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Climbing progress</title>
+<style>
+*{{box-sizing:border-box}}
+body{{background:#101719;color:#e5eeee;font:15px/1.5 system-ui,sans-serif;margin:0}}
+main{{max-width:1160px;padding:clamp(16px,4vw,48px);margin:auto}}
+header,b,a,h3{{color:#9de6ae}}header{{font-weight:650;letter-spacing:.07em;text-transform:uppercase;font-size:13px}}
+h1{{font-size:clamp(32px,5vw,52px);letter-spacing:-.04em;line-height:1.1;margin:.35em 0}}
+p,small,h3 span{{color:#afc2c5}}p{{max-width:85ch}}small{{display:block}}
+aside{{border-left:3px solid #ffad82;color:#ffccae;padding:8px 14px;margin:20px 0;background:#302727}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px}}
+article,.table{{border:1px solid #334448;border-radius:14px;background:#192326;overflow:hidden}}
+article{{padding:0 16px 5px}}h3{{margin:12px 0}}.match{{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #334448}}
+.match span:last-child{{text-align:right;min-width:64px;color:#afc2c5}}
+.table{{overflow-x:auto}}table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
+th,td{{padding:10px;border-bottom:1px solid #334448;text-align:right}}
+th:first-child{{text-align:left;min-width:228px}}thead th{{color:#afc2c5;font-size:13px}}
+td[colspan]{{text-align:left;background:#1c3031;padding:16px}}.review{{overflow-wrap:anywhere;white-space:pre-line;max-width:min(80ch,80vw)}}
+.review h2{{font-size:17px;color:#9de6ae;margin:0 0 6px}}.review small{{margin-top:8px}}
+@media(max-width:850px){{
+table,tbody{{display:block}}thead{{position:absolute;clip-path:inset(100%);width:1px;overflow:hidden}}
+tr{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}th,td[colspan]{{grid-column:1/-1}}
+th{{background:#253538;overflow-wrap:anywhere}}td[data-label]{{text-align:left;padding:6px 10px}}
+td[data-label]::before{{display:block;content:attr(data-label);font-size:12px;color:#afc2c5}}
+}}
+@media(max-width:480px){{.match{{font-size:14px;gap:6px}}article{{padding:0 10px 4px}}}}
+</style>
+<main>
+<header>Cycling · {rides} recordings</header>
+<h1>Climbing progress</h1>
+<a href="#log">Ride log &amp; recovery ↓</a>
+<h2>Heart rate on similar terrain</h2>
+<p>{bands} matched ranges. Each row averages five-second heart-rate medians over the time shown.
+Each recording needs at least one minute in the range, with qualifying recordings on at least two local dates.</p>
+{warning}
+<div class="grid">{matches}</div>
+<p>Ranges include the lower limit and exclude the upper limit. Each five-second interval needs moving speed,
+heart rate and a GPS grade estimate. Intervals can come from different hills. GPS noise, heart-rate lag,
+weather and earlier efforts can change the comparison.</p>
+<h2 id="log">Ride log &amp; recovery</h2>
+<p>The biggest climb is the one with the most elevation gain. Its vertical speed includes stops.
+Cadence change compares its last third with its first. Low-cadence minutes cover all uphill pedaling
+below 55 rpm at grades of 3% or more.</p>
+<div class="table" tabindex="0">
+<table><thead><tr><th>Local time · Bike</th><th>Ride<br>km</th><th>Ascent<br>m</th>
+<th>Biggest climb<br>m</th><th>Grade<br>%</th><th>Vertical<br>m/h</th>
+<th>Cadence Δ<br>rpm</th><th>Low cadence<br>min</th></tr></thead>
+<tbody>{log}</tbody></table></div>
+<p>A dash means insufficient data. Climbs need at least 25 m of gain and 2% average grade.
+Ascent and grade use smoothed GPS altitude without filling route gaps.
+Cadence requires a crank sensor, with at least twelve five-second bins per third for the change in median rpm.
+Terrain changes can affect cadence. Gear and sensor names come from the recordings.</p>
+</main></html>

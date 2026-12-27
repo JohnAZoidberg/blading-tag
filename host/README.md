@@ -363,6 +363,36 @@ out and on the right foot back) showed:
   separated from the direction; next time keep one foot for a whole
   out-and-back.
 
+## Comparing cycling sessions
+
+After syncing recordings from the phone, run this from the repository root.
+
+```sh
+host/.venv/bin/bladetag cycling-progress sessions -o sessions/cycling-progress.html
+```
+
+Open the offline page to compare uphill heart rate. Each speed and grade
+range needs at least a minute per recording on two or more local dates.
+The report uses complete five-second intervals with moving GPS speed, valid
+heart rate and an estimated grade from smoothed GPS altitude. Intervals
+can be scattered across different climbs. Compare the sensor names, time
+in each range and ride conditions before interpreting differences.
+Pass specific folders or ZIPs instead of `sessions` to narrow the comparison.
+Simulated and non-cycling sessions are skipped. Copies with identical start
+timestamps count once, with the first copy taking precedence.
+
+The ride log includes the largest climb by elevation gain and its vertical
+speed including stops. With crank data it also shows the cadence change
+on that climb and minutes below 55 rpm across all grades of at least 3%.
+This report uses recorded crank timing without any per-ride lag correction.
+
+Both cycling reports include the optional Android **Ride review**. Check
+these personal notes before sharing the HTML. For older recordings you can
+save the contents of the [`ride_review` object](../PROTOCOL.md) in
+`ride-review.json` beside `session.json`. This local file is only read when
+the phone review is absent. Remove it once you've moved the notes to the
+phone so they don't reappear after clearing a review.
+
 ## Cycling ride report
 
 ```sh

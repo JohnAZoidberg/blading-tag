@@ -359,6 +359,15 @@ def cmd_walking_report(a):
     print(f"\nwrote {a.output} (open it in a browser; works offline)")
 
 
+def cmd_cycling_progress(a):
+    from .cycling_progress import write_report
+    try:
+        rides = write_report(a.sessions, a.output)
+    except ValueError as exc:
+        _die(str(exc))
+    print(f"Wrote {len(rides)} rides to {a.output} (open it in a browser, works offline)")
+
+
 def cmd_cycling_report(a):
     import shlex
     from .cycling_gears import bike_from_file
@@ -749,6 +758,11 @@ def main(argv=None):
     c.add_argument("-o", "--output", default="walking.html", help="self-contained offline page to write")
     c.add_argument("--title", help="page title")
     c.set_defaults(fn=cmd_walking_report)
+
+    c = sub.add_parser("cycling-progress", help="compare uphill heart rate and ride reviews across cycling sessions")
+    c.add_argument("sessions", nargs="+", help="sessions, ZIPs, or a folder of sessions")
+    c.add_argument("-o", "--output", default="cycling-progress.html", help="offline page to write")
+    c.set_defaults(fn=cmd_cycling_progress)
 
     c = sub.add_parser("cycling-report", help="cycling ride: GPS route, speed, heart rate, stops and kilometre splits")
     c.add_argument("session", help="session folder or .zip file")

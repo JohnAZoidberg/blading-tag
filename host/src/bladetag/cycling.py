@@ -7,6 +7,7 @@ zones, grade or cadence is inferred from GPS and heart rate.
 from __future__ import annotations
 
 import json
+from html import escape
 from importlib import resources
 from pathlib import Path
 
@@ -173,7 +174,8 @@ def analyze(path: str | Path | Session, *, bike=None, wheel_mm=None, lag_s=0., f
         b = min(n, a+5)
         med = lambda x: float(np.nanmedian(x[a:b])) if np.isfinite(x[a:b]).any() else None
         cr = [r for r in accepted if t[a] <= r['t_s'] < t[a]+5]
-        timeline.append(dict(t=float(t[a]), speed=med(speed*3.6), hr=med(hr), lat=med(lat), lon=med(lon), distance=float(distance[b-1]/1000),
+        timeline.append(dict(t=float(t[a]), paired=bool(duration >= a+5 and (moving[a:b] & hr_ok[a:b]).all()),
+                             speed=med(speed*3.6), hr=med(hr), lat=med(lat), lon=med(lon), distance=float(distance[b-1]/1000),
                              cadence=float(np.median([r['rpm'] for r in cr])) if cr else None,
                              development=float(np.median([r['speed_kmh']/3.6*60/r['rpm'] for r in cr])) if cr else None))
         if crank:
@@ -195,6 +197,28 @@ def analyze(path: str | Path | Session, *, bike=None, wheel_mm=None, lag_s=0., f
                         ]))
 
 
+def review_html(session):
+    """Render known self-reported fields only. Phone edits take precedence."""
+    review = session.meta.get('ride_review')
+    source = 'Ride review'
+    local = session.path / 'ride-review.json'
+    if review is None and local.is_file():
+        review = json.loads(local.read_text())
+        source += ' · local notes'
+    if not isinstance(review, dict):
+        return ''
+    fields = [('leg_fatigue', 'Leg fatigue', '/10'), ('breathing_difficulty', 'Breathing difficulty', '/10'),
+              ('morning_recovery', 'Morning recovery', '/10'), ('fluid_ml', 'Drinks', ' mL'),
+              ('temperature_c', 'Temperature', ' °C'), ('food_before', 'Before', ''),
+              ('food_during', 'During and at stops', ''), ('comments', 'Comments', '')]
+    rows = [f'<div><strong>{label}</strong> · {escape(str(review[key]))}{unit}</div>'
+            for key, label, unit in fields if review.get(key) not in (None, '')]
+    if not rows:
+        return ''
+    return (f'<section class="panel review"><h2>{source}</h2>' + ''.join(rows) +
+            '<small>Higher scores mean more fatigue, harder breathing or better recovery.</small></section>')
+
+
 def write_report(path: str | Path | Session, output: str | Path, title: str = 'Cycling ride', *, recipe=None, **options) -> dict:
     """Write a standalone page and return its underlying analysis."""
     session = path if isinstance(path, Session) else load_session(path)
@@ -207,5 +231,6 @@ def write_report(path: str | Path | Session, output: str | Path, title: str = 'C
     template = resources.files('bladetag').joinpath('cycling_report.html').read_text()
     extra = resources.files('bladetag').joinpath('cycling_gears.html').read_text() if data['crank'] else ''
     template = template.replace('<!--CRANK-->', extra)
-    Path(output).write_text(template.replace('__CYCLING_DATA__', payload))
+    before, after = template.split('<!--REVIEW-->')
+    Path(output).write_text(before + review_html(session) + after.replace('__CYCLING_DATA__', payload))
     return data
