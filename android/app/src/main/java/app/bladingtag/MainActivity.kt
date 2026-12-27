@@ -374,7 +374,10 @@ class MainActivity : Activity() {
             text = label
             textSize = 16f
             gravity = Gravity.CENTER
-            setButtonDrawable(android.R.color.transparent)
+            buttonDrawable = null
+            val style = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+            background = style.getDrawable(0)
+            style.recycle()
             setPadding(0, 0, 0, 0)
             maxLines = 1
             setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
