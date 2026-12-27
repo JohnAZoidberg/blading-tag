@@ -239,7 +239,7 @@ class MainActivity : Activity() {
         tagsBox.addView(tagList, lp(dp(8)))
         gpsBox = CheckBox(this).apply {
             textSize = 15f
-            isEnabled = packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS)
+            isEnabled = hasGpsHardware()
             isChecked = isEnabled && prefs().getBoolean(PREF_GPS, true)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean(PREF_GPS, on).apply()
@@ -1287,6 +1287,8 @@ class MainActivity : Activity() {
 
     // ---- helpers ------------------------------------------------------------
 
+    private fun hasGpsHardware() = packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS)
+
     private fun infoPage(): ScrollView {
         val repo = "https://github.com/JohnAZoidberg/blading-tag"
         val column = LinearLayout(this).apply {
@@ -1322,6 +1324,11 @@ class MainActivity : Activity() {
         val revision = BuildConfig.REVISION
         if (revision == "unknown") paragraph("Commit unavailable")
         else link("View commit ${revision.take(10)}", "commit/$revision")
+
+        column.addView(heading("Hardware support"), lp(dp(24)))
+        val hasBle = packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
+        paragraph("Bluetooth LE: ${if (hasBle) "Yes" else "No"}")
+        paragraph("GPS: ${if (hasGpsHardware()) "Yes" else "No"}")
 
         column.addView(heading("Updates"), lp(dp(24)))
         paragraph("Open the downloaded APK and confirm the update in Android.")

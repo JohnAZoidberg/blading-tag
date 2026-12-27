@@ -68,7 +68,9 @@ several rides per page), use `bladetag ride-map SESSION... -o sessions/rides.htm
 
 ## Android updates
 
-Open **Info** to see the installed build time and Git commit. Download the
+Open **Info** to see the installed build time and Git commit. **Hardware support**
+shows whether Android reports Bluetooth LE and GPS hardware, even when
+Bluetooth or location is turned off. Download the
 [latest release](https://github.com/JohnAZoidberg/blading-tag/releases/latest/download/blading-tag.apk)
 or the experimental [main build](https://github.com/JohnAZoidberg/blading-tag/releases/download/main-build/blading-tag.apk).
 Open the downloaded APK to confirm installation. Both GitHub builds share a
