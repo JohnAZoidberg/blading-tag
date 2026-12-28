@@ -202,6 +202,7 @@ class SessionMeta(
     /** The shoes, skates or bike, as typed; "" if not given. */
     var gear = ""
     var profile: GearProfile? = null
+    var environmentAddress: String? = null
     var heartRateEnabled = false
     var wheelMm: Int? = null
     var cyclingAddress: String? = null
@@ -221,6 +222,9 @@ class SessionMeta(
         endDetail?.let { sb.append("  \"end_detail\": ${q(it)},\n") }
         wheelMm?.let {
             sb.append("  \"cycling\": {\"file\": \"cycling.csv\", \"wheel_mm\": $it, \"address\": ${cyclingAddress?.let { a -> q(a) } ?: "null"}},\n")
+        }
+        environmentAddress?.let {
+            sb.append("  \"environment\": {\"file\": \"environment.csv\", \"address\": ${q(it)}},\n")
         }
         if (heartRateEnabled) sb.append("  \"heart_rate\": ${heartRate?.json() ?: "{\"file\": \"heartrate.csv\"}"},\n")
         secondHeartRate?.let {

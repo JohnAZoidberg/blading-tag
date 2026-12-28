@@ -64,7 +64,7 @@ class RecorderService : Service(), TagLink.Listener {
         val heartRateLinks: List<HeartRateLink>,
         val cyclingLinks: List<CyclingLink>,
     ) {
-        internal val sensors = SensorLogs(dir, heartRateLinks.size, cyclingLinks.size)
+        internal val sensors = SensorLogs(dir, heartRateLinks.size, cyclingLinks.size, meta.environmentAddress != null)
         val heartRateLink get() = heartRateLinks.firstOrNull()
         val secondHeartRateLink get() = heartRateLinks.getOrNull(1)
         val cyclingLink get() = cyclingLinks.firstOrNull()
@@ -145,6 +145,9 @@ class RecorderService : Service(), TagLink.Listener {
         meta.gear = label.gear
         meta.profile = label.profile
         val prefs = getSharedPreferences("bladingtag", MODE_PRIVATE)
+        if (prefs.getBoolean("record_environment", false)) {
+            meta.environmentAddress = prefs.getString("environment_address", null)
+        }
         if (prefs.getBoolean("record_cycling", false)) meta.wheelMm = label.profile?.circumferenceMm ?: prefs.getInt("wheel_mm", 2105)
         val hearts = sensorAddresses(hrm, hrmAddress, prefs.getString("secondary_hrm", null))
         val bikes = sensorAddresses(meta.wheelMm != null, prefs.getString("cycling_address", null),
@@ -201,6 +204,7 @@ class RecorderService : Service(), TagLink.Listener {
         }
         val rec = Recording(dir, meta, links, logs, gps, heartLinks, cyclingLinks)
         current = rec
+        environmentScan.run()
 
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bladingtag:recording")
@@ -247,6 +251,48 @@ class RecorderService : Service(), TagLink.Listener {
                 getSystemService(NotificationManager::class.java)
                     .notify(NOTIFICATION_ID, notification(summary(rec)))
             }
+        }
+    }
+
+    private val environmentCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val rec = current ?: return
+            if (rec.stopping || result.timestampNanos < rec.meta.startElapsedNs ||
+                result.device.address != rec.meta.environmentAddress) return
+            val reading = BTHome.read(result.scanRecord) ?: return
+            rec.sensors.environment?.append(result.timestampNanos, reading)
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            Log.w(TAG, "Environment scan failed: $errorCode")
+            retryEnvironmentScan()
+        }
+    }
+
+    private fun retryEnvironmentScan() {
+        main.removeCallbacks(environmentScan)
+        main.postDelayed(environmentScan, SCAN_RETRY_MS)
+    }
+
+    private var environmentScanner: android.bluetooth.le.BluetoothLeScanner? = null
+
+    private fun stopEnvironmentScan() {
+        main.removeCallbacks(environmentScan)
+        runCatching { environmentScanner?.stopScan(environmentCallback) }
+        environmentScanner = null
+    }
+
+    private val environmentScan = object : Runnable {
+        override fun run() {
+            stopEnvironmentScan()
+            val address = current?.takeUnless { it.stopping }?.meta?.environmentAddress ?: return
+            val scanner = getSystemService(BluetoothManager::class.java).adapter?.bluetoothLeScanner
+                ?: return retryEnvironmentScan()
+            val filter = ScanFilter.Builder().setDeviceAddress(address).build()
+            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build()
+            environmentScanner = scanner
+            scanner.startScan(listOf(filter), settings, environmentCallback)
+            main.postDelayed(this, SCAN_RESTART_MS)
         }
     }
 
@@ -426,6 +472,7 @@ class RecorderService : Service(), TagLink.Listener {
             meta.activity = old.meta.activity
             meta.gear = old.meta.gear
             meta.profile = old.meta.profile
+            meta.environmentAddress = old.meta.environmentAddress
             meta.wheelMm = old.meta.wheelMm
             meta.cyclingAddress = old.meta.cyclingAddress
             meta.heartRateEnabled = old.meta.heartRateEnabled
@@ -451,6 +498,7 @@ class RecorderService : Service(), TagLink.Listener {
         }
         if (rec.stopping) return
         rec.stopping = true
+        stopEnvironmentScan()
         Sharing.end(rec)
         rec.stopSensors()
         getSystemService(NotificationManager::class.java)
@@ -482,6 +530,7 @@ class RecorderService : Service(), TagLink.Listener {
     override fun onDestroy() {
         standby = null
         stopStandbyScan()
+        stopEnvironmentScan()
         // Killed without a stop (e.g. swiped away on some OEM ROMs): keep what we have.
         current?.let { rec ->
             Sharing.end(rec)

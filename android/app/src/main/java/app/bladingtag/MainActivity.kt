@@ -100,6 +100,9 @@ class MainActivity : Activity() {
     private fun cyclingEnabled() = prefs().getBoolean("record_cycling", false)
     private lateinit var hrmBox: Switch
     private lateinit var hrmPicker: Button
+    private lateinit var environmentBox: Switch
+    private lateinit var environmentPicker: Button
+    private val thermometers = mutableMapOf<String, Pair<Long, String>>()
     private lateinit var hrmStatus: TextView
     private val hrmSeenAt = LinkedHashMap<String, Long>()
     private val hrmDevices = LinkedHashMap<String, String>()
@@ -316,6 +319,20 @@ class MainActivity : Activity() {
         sensors.addView(cyclingPicker)
         sensors.addView(wheelPicker)
         sensors.addView(wheelSize)
+        environmentBox = sensorSwitch().apply {
+            text = "Temperature and humidity"
+            isChecked = prefs().getBoolean("record_environment", false)
+            setOnCheckedChangeListener { _, on ->
+                prefs().edit().putBoolean("record_environment", on).apply()
+                refresh()
+            }
+        }
+        sensors.addView(environmentBox)
+        environmentPicker = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener { pickThermometer() }
+        }
+        sensors.addView(environmentPicker)
         startButton = Button(this).apply {
             text = "Start recording"
             textSize = 20f
@@ -608,7 +625,7 @@ class MainActivity : Activity() {
         when {
             !hasPermissions() -> notice("Bluetooth and notification permissions are needed.",
                 "Grant permissions") { openAppSettings() }
-            (useTagsBox.isChecked || hrmBox.isChecked || cyclingEnabled()) && (adapter == null || !adapter.isEnabled) -> notice("Bluetooth is off.", "Turn on Bluetooth") {
+            (useTagsBox.isChecked || hrmBox.isChecked || environmentBox.isChecked || cyclingEnabled()) && (adapter == null || !adapter.isEnabled) -> notice("Bluetooth is off.", "Turn on Bluetooth") {
                 startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             }
             else -> notice(null, null) {}
@@ -630,7 +647,15 @@ class MainActivity : Activity() {
                 (if (standby.gps) ". GPS on." else ". GPS off.") +
                 labelText(standby.label.activity, standby.label.gear).let { if (it.isEmpty()) "" else "\n$it" }
         } else {
-            if ((useTagsBox.isChecked || hrmBox.isChecked || cyclingEnabled()) && hasPermissions() && adapter?.isEnabled == true) startScan() else stopScan()
+            if ((useTagsBox.isChecked || hrmBox.isChecked || environmentBox.isChecked || cyclingEnabled()) && hasPermissions() && adapter?.isEnabled == true) startScan() else stopScan()
+            environmentPicker.visibility = if (environmentBox.isChecked) View.VISIBLE else View.GONE
+            val address = prefs().getString("environment_address", null)
+            val available = recentThermometers()
+            environmentPicker.text = when {
+                address != null -> "$address · ${available[address]?.second ?: "waiting for broadcast…"}"
+                available.isEmpty() -> "Searching for BTHome sensors…"
+                else -> "Choose a BTHome sensor (${available.size})"
+            }
             val pinned = prefs().getString("cycling_address", null)
             val nearby = recentCycling()
             val device = if (pinned == null) nearby.values.firstOrNull() else nearby[pinned]
@@ -728,6 +753,9 @@ class MainActivity : Activity() {
             if (l.reconnects > 0) sb.append("\n  reconnects ").append(l.reconnects)
             if (l.restarts > 0) sb.append(", restarted ").append(l.restarts).append("×")
             rec.logs[l.address]?.let { sb.append("\n  file ").append(size(it.bytes)) }
+        }
+        rec.sensors.environment?.let {
+            sb.append("\n\nTemperature and humidity · ").append(it.status(SystemClock.elapsedRealtimeNanos()))
         }
         rec.cyclingLinks.forEachIndexed { i, link ->
             sb.append("\n\n")
@@ -897,6 +925,25 @@ class MainActivity : Activity() {
         }).start()
     }
 
+    private fun recentThermometers() = thermometers.filterValues {
+        SystemClock.elapsedRealtime() - it.first < 60_000
+    }
+
+    private fun pickThermometer() {
+        val choices = recentThermometers().toList()
+        val dialog = AlertDialog.Builder(this).setTitle("Temperature and humidity")
+            .setNegativeButton("Cancel", null)
+        if (choices.isEmpty()) {
+            dialog.setMessage("Use unencrypted BTHome v2 with both readings in one broadcast. Wait for a reading and reopen this list.")
+        } else {
+            dialog.setItems(choices.map { (address, sensor) -> "$address · ${sensor.second}" }.toTypedArray()) { _, i ->
+                prefs().edit().putString("environment_address", choices[i].first).apply()
+                refresh()
+            }
+        }
+        dialog.show()
+    }
+
     private fun recentHeartRates() = hrmDevices.filterKeys {
         SystemClock.elapsedRealtime() - (hrmSeenAt[it] ?: 0) < 15_000
     }
@@ -1021,6 +1068,10 @@ class MainActivity : Activity() {
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, r: ScanResult) {
             val addr = r.device.address
+            BTHome.read(r.scanRecord)?.let {
+                thermometers[addr] = SystemClock.elapsedRealtime() to it.display()
+                return
+            }
             val services = r.scanRecord?.serviceUuids.orEmpty()
             val cycling = ParcelUuid(Cycling.SERVICE) in services
             val heart = ParcelUuid(HeartRate.SERVICE) in services
@@ -1032,7 +1083,7 @@ class MainActivity : Activity() {
                 hrmSeenAt[addr] = SystemClock.elapsedRealtime()
                 hrmDevices[addr] = r.scanRecord?.deviceName ?: r.device.name ?: "Heart-rate monitor"
             }
-            if (cycling || heart) return
+            if (cycling || heart || ParcelUuid(Protocol.SERVICE) !in services) return
             val f = found.getOrPut(addr) {
                 autoSelect(addr)
                 Found(addr, r.scanRecord?.deviceName ?: r.device.name ?: "BladeTag-" +
@@ -1054,7 +1105,7 @@ class MainActivity : Activity() {
         val scanner = getSystemService(BluetoothManager::class.java).adapter?.bluetoothLeScanner ?: return
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(Protocol.SERVICE)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(listOf(filter, ScanFilter.Builder().setServiceUuid(ParcelUuid(Cycling.SERVICE)).build(),
+        scanner.startScan(listOf(filter, ScanFilter.Builder().setServiceData(BTHome.uuid, byteArrayOf()).build(), ScanFilter.Builder().setServiceUuid(ParcelUuid(Cycling.SERVICE)).build(),
             ScanFilter.Builder().setServiceUuid(ParcelUuid(HeartRate.SERVICE)).build()), settings, scanCallback)
         scanning = true
     }
