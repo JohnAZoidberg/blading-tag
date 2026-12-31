@@ -315,6 +315,21 @@ are in `session.json`. The [host cycling report](../host/README.md#crank-cadence
 uses crank events from this CSV and the saved bike profile to estimate gear
 ratios and show time in each gear.
 
+### Temperature and humidity
+
+Enable **Temperature and humidity**, wait for a broadcast, then tap the picker
+and choose your sensor by Bluetooth address and readings. The app remembers
+that address. Until you choose one, rides record without environmental data.
+No pairing is needed. Use [BTHome v2](https://bthome.io/format/) with encryption
+off and temperature and humidity in the same advertisement. On ATC_MiThermometer
+choose BTHome instead of Xiaomi, ATC or Custom. Anyone nearby can read these
+broadcasts.
+
+Recording details show the latest reading and its age. Each session includes
+`environment.csv` with phone elapsed nanoseconds, °C and relative humidity
+in percent. Repeated broadcasts with the same packet ID and readings are
+collapsed. The sensor address is saved in `session.json`.
+
 ### Optional BLE heart-rate monitor
 
 Turn on **Heart-rate monitor** before Start or Standby. Use the button
