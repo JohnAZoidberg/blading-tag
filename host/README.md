@@ -130,6 +130,22 @@ first/second-half changes. Scatter controls compare stride measures; shoe
 summaries compare the same labelled foot at 4.5 km/h, with each walk weighted
 equally. Single-walk groups cannot establish a shoe effect.
 
+Keep the run and cooldown in one **Walking** recording. Under **Explore a walk**,
+**Running & walking** estimates time, distance, pace, mean heart rate and HR
+coverage for each type of movement. Running starts at 7.2 km/h sustained for
+15 seconds. Slower spells under 5 seconds within a run are included if speed
+stays at or above 1.8 km/h. Other movement above the walking threshold counts
+as walking. Fast walks and slow runs may be misclassified. Missing GPS speed
+is excluded and the original recording stays intact.
+
+**Automatic laps** looks for at least two similar loops of 100 m or longer
+crossing the same line in the same direction. It keeps the longest sequence
+per continuous stretch of valid GPS. Lap distance uses the same integrated
+speed as the session total. Lap times and pace include pauses. Partial laps
+and distances outside the detected sequence still contribute to the session
+total. The crossing line is inferred from the route and may differ from the
+track's start line. Regenerate an existing report to see the new sections.
+
 GPS/HR-only walks remain useful context but have no gait estimates. Simulated
 tags, unreliable clock fits, samples outside the recording, and strides touching
 sensor saturation are excluded. GPS distance covers valid intervals only;

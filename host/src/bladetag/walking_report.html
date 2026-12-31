@@ -2,11 +2,23 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Walking report</title>
 <style>
 :root{color-scheme:light;--ink:#172f31;--muted:#526e70;--line:#cbd9d7;--green:#087e76;--orange:#b9612e;--blue:#4264a2}*{box-sizing:border-box}body{margin:0;background:#f3f5ef;color:var(--ink);font:15px/1.6 system-ui,sans-serif}main{max-width:1320px;margin:auto;padding:40px 32px 70px}header{border-bottom:1px solid var(--line);padding-bottom:26px}.eyebrow{text-transform:uppercase;letter-spacing:.17em;font-size:12px;color:var(--green);font-weight:700}h1{font:500 clamp(32px,5vw,60px)/1.1 Georgia,serif;margin:14px 0}h2{font:500 28px/1.2 Georgia,serif;margin:0 0 16px}h3{font-size:16px;margin:10px 0}p{margin:8px 0}.muted,small{color:var(--muted)}section{margin-top:28px}.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;margin-top:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}.stat{background:#e7eeE7;padding:18px;border-radius:10px}.stat strong{display:block;font:500 30px Georgia,serif}.stat span{color:var(--muted);font-size:13px}select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid #9db4b0;border-radius:7px;padding:8px;max-width:100%}label{display:inline-block;margin:0 18px 12px 0;font-size:13px}label select{display:block;margin-top:4px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}th,td{text-align:left;padding:10px;border-bottom:1px solid #e2e8e3}th{color:var(--muted);font-weight:600}svg.chart{width:100%;height:auto;display:block;background:#fafcf9;border-radius:8px}svg text{font:12px system-ui;fill:var(--muted)}.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin:8px 0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}ul{padding-left:20px}.note{border-left:3px solid #c49c5b;padding-left:14px}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:22px}.chartbox{min-width:0}.empty{padding:30px;color:var(--muted);text-align:center;background:#f4f6f1;border-radius:8px}details{margin:12px 0}summary{cursor:pointer;font-weight:600}a{color:var(--green)}@media(max-width:700px){main{padding:24px 14px}.panel{padding:17px}.twocol{grid-template-columns:1fr}h2{font-size:25px}.grid{grid-template-columns:1fr 1fr}}
+#splits h3{font-size:19px;margin:24px 0 10px}#splits .lap-summary{color:var(--green);font-weight:650}
+#splits table{font-variant-numeric:tabular-nums;font-size:14px}#splits tr:nth-child(even){background:#f5f8f5}
+#splits td:first-child{font-weight:600;color:var(--green)}#splits tr:first-child{background:#e7eee7}
+#splits .scroll{border-radius:8px}#splits p.muted{font-size:14px}
+#splits tr.sparse td:nth-last-child(-n+2){color:#934417;font-weight:600}
+@media(max-width:800px){
+ #splits table{white-space:normal}#splits tr{display:grid;grid-template-columns:repeat(3,1fr);padding:10px 4px;border-bottom:1px solid var(--line)}
+ #splits tr:first-child{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #splits td{border:0;padding:3px 6px}#splits td:before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;font-weight:400}
+ #splits .lap-list td:nth-child(2){grid-column:span 2}
+}
 </style></head><body><main>
 <header><div class="eyebrow">Field notes / foot motion + phone sensors</div><h1 id="title"></h1><p class="muted">A closer look at pace, stride mechanics, consistency and the evidence behind each comparison.</p></header>
 <section id="totals" class="grid"></section>
 <section class="panel"><h2>What the recordings tell us</h2><div id="findings"></div><div id="study"></div></section>
 <section class="panel"><h2>Explore a walk</h2><label>Recording<select id="session"></select></label><div id="meta"></div><div id="stats" class="grid"></div><div id="walkFindings"></div>
+<div id="splits"></div>
 <h3>Pace & heart rate</h3><p class="muted">Each chart has its own scale. Missing measurements break the line; hover points for exact values.</p><div class="twocol"><div id="speed" class="chartbox"></div><div id="hr" class="chartbox"></div></div>
 <div class="twocol"><div><h3>Phone route</h3><div id="route"></div><small>Local coordinate view, no map tiles. Gaps and poor positions are excluded; the route is approximate.</small></div><div><h3>Pauses & coverage</h3><div id="coverage"></div></div></div>
 <h3>Stairs & indoor transitions — exploratory</h3><div id="terrain"></div><div id="verticalChart"></div><details><summary>Terrain detection rules and limits</summary><div id="terrainRules"></div></details>
@@ -49,8 +61,54 @@ function showTag(){tag=current.gait.tags[+$('tag').value];$('gaitStats').replace
 }
 function showMetric(){if(!tag)return;let k=$('metric').value;plot($('gaitChart'),tag.strides.map(r=>({...r,minute:r.t_s/60})), 'minute',k,M[k].join(' · '),'#087e76',false,.04)}
 function showScatter(){if(!tag)return;let x=$('x').value,y=$('y').value;plot($('scatter'),tag.strides,x,y,`${M[y].join(' · ')} vs ${M[x].join(' · ')}`,'#4264a2',true)}
+function showSplits(c){
+ const area=$('splits');
+ area.replaceChildren();
+ if(!c.summary.gps_coverage)return;
+ const duration=s=>timestamp(Math.round(s));
+ const metrics=r=>[duration(r.duration_s),fmt(r.distance_m,0),ok(r.pace_s_km)?duration(r.pace_s_km):'—',
+                   fmt(r.mean_hr_bpm,0),fmt(100*r.hr_s/r.duration_s,0)+'%'];
+ const columns=['Time','Metres','min/km','Mean bpm','HR coverage'];
+ function splitTable(box,labels,rows){
+   const heads=[...labels,...columns];
+   table(box,heads,rows.map(([prefix,r])=>[...prefix,...metrics(r)]));
+   box.querySelectorAll('tr:not(:first-child)').forEach((row,i)=>{
+     [...row.cells].forEach((cell,j)=>cell.dataset.label=heads[j]);
+     const r=rows[i][1];
+     if(r.hr_s<.5*r.duration_s)row.classList.add('sparse');
+   });
+ }
+ const modes=el('div',undefined,'scroll');
+ const rows=[['Running',c.movement.running],['Walking',c.movement.walking],['Low speed / pauses',c.movement.low_speed]];
+ splitTable(modes,['Movement'],rows.filter(([,r])=>r.duration_s>0).map(([label,r])=>[[label],r]));
+ area.append(el('h3','Running & walking'),modes,
+   el('p','These estimates use GPS speed. Brisk walking and slow running can overlap. The session total includes cooldown and pauses.','muted'));
+ if(c.summary.gps_unknown_s>0)area.append(el('small',duration(c.summary.gps_unknown_s)+' without usable GPS speed is excluded from the breakdown.'));
+ area.append(el('h3','Automatic laps'));
+ if(!c.laps.length){
+   area.append(el('p','No repeated circuit detected. Two similar complete loops in the same direction are needed.','muted'));
+   return;
+ }
+ const total=c.laps.reduce((sum,r)=>sum+r.distance_m,0);
+ const outside=Math.max(0,c.summary.distance_km*1000-total);
+ area.append(el('p',c.laps.length+' complete laps · '+fmt(total/1000,2)+' km in laps · '+fmt(outside,0)+' m outside complete laps','lap-summary'));
+ const groups=new Set(c.laps.map(r=>r.group));
+ for(const group of groups){
+   const laps=c.laps.filter(r=>r.group===group);
+   const avg=laps.reduce((sum,r)=>sum+r.distance_m,0)/laps.length;
+   const box=el('div',undefined,'scroll lap-list');
+   area.append(el('p',(groups.size>1?'Circuit '+group+' · ':'')+fmt(avg,0)+' m per lap on average'),box);
+   splitTable(box,['Lap','From start','Movement'],laps.map((r,i)=>{
+     const moving=r.running_s+r.walking_s;
+     const mode=!moving?'Low speed':r.running_s>=.9*moving?'Running':r.walking_s>=.9*moving?'Walking':'Mixed';
+     return [[i+1,duration(r.start_s)+' – '+duration(r.end_s),mode],r];
+   }));
+ }
+ area.append(el('p','Lap times and pace include pauses between crossings. Mean heart rate uses only the measured portion of each lap. Orange marks HR coverage below 50%.','muted'));
+}
 function showSession(){current=D.sessions[+$('session').value];const c=current.context,s=c.summary,rows=(c.timeline||[]).map(r=>({...r,minute:r.t_s/60}));$('meta').replaceChildren(el('p',`${current.start_utc} · ${current.gear||'Shoes unspecified'} · ending: ${current.end_reason||'not recorded'}`,'muted'));if(current.notes)$('meta').append(el('p',current.notes));
  stats($('stats'),[[fmt(s.duration_s/60)+' min','elapsed time'],[fmt(s.distance_km,2)+' km','distance in valid GPS intervals'],[fmt(100*s.gps_coverage,0)+'%','GPS speed coverage'],[fmt(s.mean_hr_bpm,0)+' bpm','mean valid heart rate']]);paras($('walkFindings'),[...(c.findings||[]),...(current.gait.findings||[])]);plot($('speed'),rows,'minute','speed_kmh','GPS speed · km/h');plot($('hr'),rows,'minute','hr_bpm','Heart rate · bpm','#b9612e');route(c.timeline||[]);
+ showSplits(c);
  paras($('coverage'),[`GPS speed coverage: ${fmt(100*s.gps_coverage)}%. Heart rate coverage: ${fmt(100*s.hr_coverage)}%.`]);for(const stop of(c.stops||[]))$('coverage').append(el('p',`Low-speed interval: ${fmt(stop.start_s/60)}–${fmt(stop.end_s/60)} min (${fmt(stop.duration_s,0)} s).`));if(!(c.stops||[]).length)$('coverage').append(el('p','No sustained low-speed intervals detected, or no GPS available.'));$('coverage').append(el('p',c.quality.duration_inferred?'End time missing: elapsed duration inferred from the last real sensor observation.':'Explicit recording start and end are available.')); $('coverage').append(el('p',c.quality.method,'muted'));
  options($('tag'),current.gait.tags.map((t,i)=>[i,`${t.position} · ${t.address}`]));showTag();showTerrain()
 }
