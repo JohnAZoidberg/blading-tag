@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /** Glanceable values for the sensors enabled in this recording. */
 class LiveStats(context: Context) : LinearLayout(context) {
@@ -21,6 +22,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
     private val wheel = Stat("Wheel speed", "km/h")
     private val crank = Stat("Crank cadence", "rpm")
     private val speed = Stat("Current speed", "km/h", highlight = true)
+    private val pace = Stat("Current pace", "min/km")
     private val distance = Stat("Total distance", "km")
     private val cadence = Stat("Cadence")
     private val elevationStat = Stat("Current elevation", "m")
@@ -31,7 +33,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
     }
 
     init {
-        setupPage(pageHint("Swipe left for time"), speed, wheel, heartRate, secondHeartRate, crank, distance, cadence)
+        setupPage(pageHint("Swipe left for time"), speed, pace, wheel, heartRate, secondHeartRate, crank, distance, cadence)
     }
 
     private fun pageHint(message: String) = TextView(context).apply {
@@ -77,6 +79,11 @@ class LiveStats(context: Context) : LinearLayout(context) {
         wheel.show(wheelReading?.wheel != null, wheelReading?.takeIf { wheelSensor.fresh() }?.kmh?.toFloat() ?: Float.NaN, 1)
         crank.show(reading?.crank != null, live?.rpm?.toFloat() ?: Float.NaN, 0)
         speed.show(rec.gps != null, rec.trend.lastSpeedKmh, 1)
+        pace.visibility = if (rec.gps != null && rec.meta.activity == ActivityKind.WALKING) VISIBLE else GONE
+        if (pace.visibility == VISIBLE) {
+            val formatted = formatLivePace(rec.trend)
+            pace.show(formatted ?: "—", formatted != null)
+        }
         distance.show(rec.gps != null, if (rec.lastFix == null) Float.NaN else (rec.distanceM / 1000).toFloat(), 2)
         cadence.unit = unit.rate
         cadence.show(rec.links.isNotEmpty(), unit.rate(rec.trend.lastCyclesPerMin), 0)
@@ -146,3 +153,19 @@ class LiveStats(context: Context) : LinearLayout(context) {
 
 internal fun formatLiveValue(value: Float, decimals: Int): String =
     if (value.isFinite()) "%.${decimals}f".format(value) else "—"
+
+/** Smooth the display over five seconds of continuous movement, using the walking report's 0.5 m/s cutoff. */
+internal fun formatLivePace(trend: Trend): String? {
+    var sum = 0f
+    var count = 0
+    val last = trend.size - 1
+    for (i in last downTo 0) {
+        val speed = trend.speedKmh[i]
+        if (trend.t[last] - trend.t[i] >= 5f || !speed.isFinite() || speed < 1.8f) break
+        sum += speed
+        count++
+    }
+    if (count == 0) return null
+    val seconds = (3600f * count / sum).roundToInt()
+    return "%d:%02d".format(seconds / 60, seconds % 60)
+}

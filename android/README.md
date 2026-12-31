@@ -57,8 +57,12 @@ locked phone can use the full app, including session history and settings.
    and cadence, depending on the sensors enabled. Each live reading shows
    its unit in smaller text beside the number.
    The header shows elapsed time (h:mm:ss). GPS speed (km/h) comes first
-   and is highlighted in green. Wheel speed appears directly below GPS speed,
-   or first when GPS is off. Other sensors appear below the speed readings.
+   and is highlighted in green. For **Walking** with GPS on, **Current pace**
+   appears below speed in minutes and seconds per kilometre. It uses the
+   average GPS speed over the last five seconds of continuous movement.
+   Below 1.8 km/h or without a fresh speed reading it shows a dash.
+   Wheel speed follows the GPS readings, or comes first when GPS is off.
+   Other sensors appear below the speed readings.
    The notification shows rate, speed and distance too.
    See [Live push rate](#live-push-rate).
 4. Swipe left once for a large local clock and elapsed time in hours and

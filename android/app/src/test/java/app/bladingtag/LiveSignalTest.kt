@@ -139,6 +139,32 @@ class LiveSignalTest {
     }
 
     @Test
+    fun walkingPaceUsesRecentMeanSpeedAndRoundsToWholeSeconds() {
+        val tr = Trend()
+        assertNull(formatLivePace(tr))
+        tr.add(0f, Float.NaN, 5f)
+        assertEquals("12:00", formatLivePace(tr))
+        tr.add(1f, Float.NaN, 7f)
+        assertEquals("10:00", formatLivePace(tr))
+        tr.add(6f, Float.NaN, 9.2f)
+        assertEquals("6:31", formatLivePace(tr))
+        tr.add(12f, Float.NaN, 9.99f)
+        assertEquals("6:00", formatLivePace(tr))
+    }
+
+    @Test
+    fun walkingPaceResetsAfterPausesAndMissingGps() {
+        val tr = Trend()
+        for (speed in listOf(0f, 1.7f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            tr.add(tr.size.toFloat(), Float.NaN, 9f)
+            tr.add(tr.size.toFloat(), Float.NaN, speed)
+            assertNull(formatLivePace(tr))
+            tr.add(tr.size.toFloat(), Float.NaN, 4.5f)
+            assertEquals("13:20", formatLivePace(tr))
+        }
+    }
+
+    @Test
     fun trendGrows() {
         val tr = Trend()
         assertTrue(tr.lastCyclesPerMin.isNaN())
