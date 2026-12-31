@@ -60,6 +60,22 @@ def test_http_upload_and_origin_guard(tmp_path):
                           headers={'Content-Type': 'application/zip'})
         identity = json.load(urlopen(request))['id']
         assert identity in json.load(urlopen(base + '/api/library'))['datasets']
+        route = base + '/api/route/'
+        assert json.load(urlopen(route + identity)) == {'seconds': None, 'parts': []}
+        with pytest.raises(HTTPError) as exc:
+            urlopen(route + 'unknown')
+        assert exc.value.code == 404
+
+        # A later import is available immediately, even without an analysis job.
+        source = tmp_path / 'nested.zip'
+        with zipfile.ZipFile(source, 'w') as z:
+            z.writestr('trip/session.json', json.dumps(dict(format_version=1, start_elapsed_ns=0,
+                         end_elapsed_ns=60_000_000_000, tags=[], notes='private')))
+            z.writestr('trip/gps.csv', 'elapsed_ns,lat,lon,h_acc_m\n0,25,121,3\n1000000000,25.1,121,3\n')
+        new_id = library.ingest(source)
+        assert json.load(urlopen(route + new_id)) == {
+            'seconds': 60, 'parts': [[[25, 121], [25.1, 121]]]}
+        assert 'parts' not in json.load(urlopen(base + '/api/library'))['datasets'][new_id]
         library.pool.shutdown(wait=True)
         job = next(iter(library.state['jobs'].values()))
         response = urlopen(base + '/export/' + job['id'])
@@ -130,3 +146,25 @@ def test_ride_map_accepts_several_cycling_recordings(tmp_path):
     job = library.state['jobs'][key]
     assert job['status'] == 'ready', job['error']
     assert '<html' in (library.root / 'reports' / key / 'index.html').read_text().lower()
+
+
+def test_map_route_breaks_gaps_and_omits_bad_fixes(tmp_path):
+    from bladetag.web import map_route
+
+    (tmp_path / 'session.json').write_text('{}')
+    (tmp_path / 'gps.csv').write_text(
+        'elapsed_ns,lat,lon,h_acc_m\n'
+        '0,25,121,30\n'
+        '1000000000,25.1,121.1,2\n'
+        '2000000000,25.2,121.2,31\n'
+        '3000000000,NaN,121,3\n'
+        '4000000000,25,181,3\n'
+        '5000000000,25,122,\n'
+        '6000000000,95,122,4\n'
+        'NaN,26,123,4\n'
+        '32000000000,26,122,4\n'
+        '62000000000,26.1,122.1,3\n'
+        '50000000000,26.2,122.2,3\n'
+    )
+    assert map_route(tmp_path)['parts'] == [
+        [[25, 121], [25.1, 121.1]], [[26, 122], [26.1, 122.1]]]

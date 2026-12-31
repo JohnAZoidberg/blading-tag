@@ -20,6 +20,28 @@ KINDS = {'walking-report', 'cycling-report', 'ride-map', 'report', 'walking3d', 
 DEFAULTS = {'walking': 'walking-report', 'cycling': 'cycling-report', 'skating': 'report'}
 
 
+def map_route(path):
+    """Return just the drawable track segments and recording duration."""
+    import numpy as np
+    from .ride_map import POS_ACC_M, RUN_GAP_S
+    from .session import load_session_gps
+
+    meta, gps = load_session_gps(path)
+    start, end = meta.get('start_elapsed_ns'), meta.get('end_elapsed_ns')
+    seconds = round((end - start) / 1e9) if isinstance(start, int) and isinstance(end, int) and end > start else None
+    parts = []
+    if gps is not None:
+        valid = (np.isfinite(gps['elapsed_ns']) & (np.abs(gps['lat']) <= 90)
+                 & (np.abs(gps['lon']) <= 180) & (gps['h_acc_m'] >= 0)
+                 & (gps['h_acc_m'] <= POS_ACC_M))
+        fixes = gps[valid]
+        dt = np.diff(fixes['elapsed_ns'])
+        breaks = np.flatnonzero((dt <= 0) | (dt > RUN_GAP_S * 1e9)) + 1
+        points = np.column_stack((fixes['lat'], fixes['lon'])).round(6)
+        parts = [part.tolist() for part in np.split(points, breaks) if len(part) >= 2]
+    return {'seconds': seconds, 'parts': parts}
+
+
 class Library:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
@@ -175,6 +197,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/library':
             return self.respond(200, self.server.library.snapshot())
         parts = path.strip('/').split('/')
+        if len(parts) == 3 and parts[:2] == ['api', 'route']:
+            library = self.server.library
+            identity = parts[2]
+            with library.lock:
+                if identity not in library.state['datasets']:
+                    return self.respond(404, {'error': 'Unknown recording'})
+            try:
+                route = map_route(library.root / 'datasets' / f'{identity}.zip')
+            except (OSError, ValueError, zipfile.BadZipFile):
+                return self.respond(422, {'error': 'Cannot read recording GPS'})
+            return self.respond(200, route)
         if len(parts) == 2 and parts[0] in ('view', 'export'):
             job = self.server.library.snapshot()['jobs'].get(parts[1])
             if job and job['status'] == 'ready':

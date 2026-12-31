@@ -386,6 +386,16 @@ class _Folder:
         return f.read_bytes() if f.exists() else None
 
 
+def load_session_gps(path: str | Path) -> tuple[dict, np.ndarray | None]:
+    """Read metadata and GPS alone, without decoding any of the sensor logs."""
+    folder = _Folder(Path(path))
+    meta = folder.read("session.json")
+    if meta is None:
+        raise FileNotFoundError(f"no session.json in {path}")
+    raw = folder.read("gps.csv")
+    return json.loads(meta), _parse_gps(raw) if raw else None
+
+
 def load_session(path: str | Path) -> Session:
     """Load a session folder or a .zip of one."""
     folder = _Folder(Path(path))
