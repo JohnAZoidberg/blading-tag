@@ -7,13 +7,56 @@ from __future__ import annotations
 
 import numpy as np
 
+from .walking_laps import detect_laps
+
 GPS_HOLD_S = 5.0
 HR_HOLD_S = 5.0
 MOVING_MPS = 0.5
+RUN_MPS = 2.0
 
 
 def _number(value):
     return float(value) if np.isfinite(value) else None
+
+
+def _bouts(mask):
+    changes = np.diff(np.r_[False, mask, False].astype(int))
+    return zip(np.flatnonzero(changes == 1), np.flatnonzero(changes == -1))
+
+
+def _running(edges, speed, moving):
+    """Ignore brief GPS speed dips within runs and isolated bursts on walks."""
+    run = speed >= RUN_MPS
+    for a, b in _bouts(moving & ~run):
+        if a and b < len(run) and run[a-1] and run[b] and edges[b] - edges[a] < 5:
+            run[a:b] = True
+    for a, b in _bouts(run):
+        if edges[b] - edges[a] < 15:
+            run[a:b] = False
+    return run
+
+
+def _lap_stats(edges, index, lat, lon, speed, bpm, running, walking):
+    """Locate crossings on the original fixes and integrate the same intervals as the totals."""
+    dt = np.diff(edges)
+    metres = np.r_[0., np.cumsum(dt * np.nan_to_num(speed))]
+    at_fix = metres[index]
+    at_fix[~np.isfinite(speed[index])] = np.nan
+    groups = detect_laps(edges[index], lat[index], lon[index], at_fix, running[index], GPS_HOLD_S)
+    laps = []
+    for group, crossings in enumerate(groups, 1):
+        for a, b in zip(crossings, crossings[1:]):
+            # Split the two boundary intervals at interpolated crossing times.
+            i = np.searchsorted(edges, a, side='right') - 1
+            j = np.searchsorted(edges, b)
+            weights = np.diff(np.clip(edges[i:j+1], a, b))
+            length = float(weights @ speed[i:j])
+            hr_s = float(weights @ np.isfinite(bpm[i:j]))
+            laps.append(dict(group=group, start_s=float(a), end_s=float(b), duration_s=float(b-a),
+                             distance_m=length, pace_s_km=float((b-a) * 1000 / length),
+                             running_s=float(weights @ running[i:j]), walking_s=float(weights @ walking[i:j]),
+                             hr_s=hr_s, mean_hr_bpm=float(weights @ np.nan_to_num(bpm[i:j]) / hr_s) if hr_s else None))
+    return laps
 
 
 def analyze_session(sess):
@@ -62,7 +105,7 @@ def analyze_session(sess):
 
     edges = np.unique(np.clip(np.r_[0., duration, gt, gt + GPS_HOLD_S, ht, ht + HR_HOLD_S], 0, duration))
     t, dt = edges[:-1], np.diff(edges)
-    speed, bpm, _, _ = held(t)
+    speed, bpm, lat, lon = held(t)
     known, heart = np.isfinite(speed), np.isfinite(bpm)
     moving = known & (speed >= MOVING_MPS)
     def mean(values, mask):
@@ -79,9 +122,21 @@ def analyze_session(sess):
                    moving_hr_bpm=mean(bpm, heart & moving),
                    hr_coverage=hr_s / duration if duration else 0.)
     stopped = known & ~moving
-    transitions = np.diff(np.r_[False, stopped, False].astype(int))
+    running = _running(edges, speed, moving)
+    walking = moving & ~running
+
+    def stats(mask, pace=True):
+        seconds = float(dt[mask].sum())
+        metres = float((dt[mask] * speed[mask]).sum())
+        return dict(duration_s=seconds, distance_m=metres,
+                    pace_s_km=seconds * 1000 / metres if pace and metres else None,
+                    mean_hr_bpm=mean(bpm, mask & heart), hr_s=float(dt[mask & heart].sum()))
+
+    movement = dict(running=stats(running), walking=stats(walking), low_speed=stats(stopped, False))
+    index = np.searchsorted(edges, gt)
+    laps = _lap_stats(edges, index, lat, lon, speed, bpm, running, walking)
     stops = [dict(start_s=float(t[a]), end_s=float(edges[b]), duration_s=float(edges[b] - t[a]))
-             for a, b in zip(np.flatnonzero(transitions == 1), np.flatnonzero(transitions == -1))
+             for a, b in _bouts(stopped)
              if edges[b] - t[a] >= 10]
     # Compare early/late at the same measured GPS speed, not all early/late points.
     comparisons = []
@@ -113,4 +168,5 @@ def analyze_session(sess):
                    gps_speed_accuracy_missing=int(np.count_nonzero(~np.isfinite(gps['speed_acc_mps']))) if gps is not None else 0,
                    gps_hold_s=GPS_HOLD_S, hr_hold_s=HR_HOLD_S,
                    method='Exact interval integration; GPS held ≤5 s, position accuracy ≤20 m, speed ≤18 km/h, speed accuracy ≤1.5 m/s when supplied; HR held ≤5 s with valid contact and 25–240 bpm. No elevation or calorie estimate.')
-    return dict(summary=summary, timeline=timeline, stops=stops, pace_hr_comparison=comparisons, findings=findings, quality=quality)
+    return dict(summary=summary, movement=movement, laps=laps, timeline=timeline, stops=stops,
+                pace_hr_comparison=comparisons, findings=findings, quality=quality)
