@@ -26,6 +26,16 @@ class LiveStats(context: Context) : LinearLayout(context) {
     private val distance = Stat("Total distance", "km")
     private val cadence = Stat("Cadence")
     private val elevationStat = Stat("Current elevation", "m")
+    private val nextPage = pageHint("Swipe left for time")
+    private val completed = Stat("Completed laps", highlight = true)
+    private val currentLap = Stat("Current lap")
+    private val previousLap = Stat("Previous lap")
+    private val averageLap = Stat("Average lap time")
+    private val lapLength = Stat("Average lap distance", "m")
+
+    val lapPage = LinearLayout(context).apply {
+        setupPage(pageHint("Swipe left for time"), completed, currentLap, previousLap, averageLap, lapLength)
+    }
 
     val timePage = LinearLayout(context).apply {
         setupPage(pageHint("Swipe left for details"), Stat("Local time", value = TextClock(context)),
@@ -33,7 +43,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
     }
 
     init {
-        setupPage(pageHint("Swipe left for time"), speed, pace, wheel, heartRate, secondHeartRate, crank, distance, cadence)
+        setupPage(nextPage, speed, pace, wheel, heartRate, secondHeartRate, crank, distance, cadence)
     }
 
     private fun pageHint(message: String) = TextView(context).apply {
@@ -61,7 +71,8 @@ class LiveStats(context: Context) : LinearLayout(context) {
     }
 
     fun update(rec: RecorderService.Recording) {
-        val seconds = (SystemClock.elapsedRealtimeNanos() - rec.startElapsedNs) / 1_000_000_000L
+        val now = (SystemClock.elapsedRealtimeNanos() - rec.startElapsedNs) / 1e9
+        val seconds = now.toLong()
         val minutes = seconds / 60
         val time = "%d:%02d".format(minutes / 60, minutes % 60)
         elapsed.show(time)
@@ -89,6 +100,19 @@ class LiveStats(context: Context) : LinearLayout(context) {
         cadence.show(rec.links.isNotEmpty(), unit.rate(rec.trend.lastCyclesPerMin), 0)
         val metres = rec.trend.lastElevationM
         elevationStat.show(metres.isFinite(), metres, 0)
+        val detector = rec.lapDetector
+        val laps = detector?.laps
+        if (laps.isNullOrEmpty()) {
+            nextPage.text = "Swipe left for time"
+        } else {
+            nextPage.text = "Swipe left for laps"
+            completed.show(laps.size.toString())
+            val elapsedS = detector.currentSeconds(now)
+            currentLap.show(elapsedS?.let { LivePanel.clock(it.toFloat()) } ?: "—", elapsedS != null)
+            previousLap.show(LivePanel.clock(laps.last().seconds.roundToInt().toFloat()))
+            averageLap.show(LivePanel.clock((laps.sumOf { it.seconds } / laps.size).roundToInt().toFloat()))
+            lapLength.show((laps.sumOf { it.metres } / laps.size).roundToInt().toString())
+        }
     }
 
     private inner class Stat(
@@ -133,7 +157,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
         }
 
         fun show(formatted: String, available: Boolean = true) {
-            val reading = "$formatted\u00a0$unit"
+            val reading = if (unit.isEmpty()) formatted else "$formatted\u00a0$unit"
             if (reading.contentEquals(value.text)) return
             if (available) {
                 if (value.autoSizeTextType == TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
@@ -145,7 +169,7 @@ class LiveStats(context: Context) : LinearLayout(context) {
             }
             value.text = SpannableString(reading).apply {
                 val scale = if (!available) 0.65f else if (unit.length > 5) 0.19f else 0.26f
-                setSpan(RelativeSizeSpan(scale), formatted.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (unit.isNotEmpty()) setSpan(RelativeSizeSpan(scale), formatted.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
     }

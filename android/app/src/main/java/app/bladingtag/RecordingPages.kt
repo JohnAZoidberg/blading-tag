@@ -12,6 +12,7 @@ import kotlin.math.abs
 
 /** Live readings, time and scrollable details with horizontal swipe navigation. */
 class RecordingPages(context: Context, summary: LiveStats, details: View) : ViewFlipper(context) {
+    private val lapPage = summary.lapPage
     var onPageChanged: () -> Unit = {}
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var startX = 0f
@@ -70,6 +71,15 @@ class RecordingPages(context: Context, summary: LiveStats, details: View) : View
     }
 
     val showingDetails get() = displayedChild == childCount - 1
+
+    /** Preserve the visible page when laps are first detected, including during a swipe to details. */
+    fun updateLaps(rec: RecorderService.Recording?) {
+        val show = !rec?.lapDetector?.laps.isNullOrEmpty()
+        if (show == (lapPage.parent === this)) return
+        val visible = currentView
+        if (show) addView(lapPage, 1) else removeView(lapPage)
+        displayedChild = indexOfChild(visible).coerceAtLeast(0)
+    }
 
     private fun showPage(page: Int) {
         if (page !in 0 until childCount || displayedChild == page) return

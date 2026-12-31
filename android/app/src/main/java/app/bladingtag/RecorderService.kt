@@ -25,6 +25,9 @@ import android.os.Looper
 import android.os.ParcelUuid
 import android.os.PowerManager
 import android.os.SystemClock
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.util.Log
 import java.io.File
 
@@ -80,6 +83,7 @@ class RecorderService : Service(), TagLink.Listener {
         @Volatile var distanceM = 0.0
         /** Push rate and speed once a second (main thread). */
         val trend = Trend()
+        internal val lapDetector = if (gps != null) LapDetector.forActivity(meta.activity) else null
         internal val route = ArrayList<RecordedSession.Point>() // Main thread
     }
 
@@ -347,7 +351,7 @@ class RecorderService : Service(), TagLink.Listener {
             }
             if (loc.hasSpeed()) rec.trend.observeSpeed(loc.speed * 3.6f)
             if (loc.hasAltitude()) rec.trend.elevation.observe(loc.altitude.toFloat())
-            rec.gps?.append(GpsLog.Fix(
+            val fix = GpsLog.Fix(
                 elapsedNs = loc.elapsedRealtimeNanos,
                 utcMs = loc.time,
                 lat = loc.latitude, lon = loc.longitude,
@@ -356,7 +360,17 @@ class RecorderService : Service(), TagLink.Listener {
                 bearingDeg = if (loc.hasBearing()) loc.bearing else null,
                 hAccM = if (loc.hasAccuracy()) loc.accuracy else null,
                 speedAccMps = if (loc.hasSpeedAccuracy()) loc.speedAccuracyMetersPerSecond else null,
-            ))
+            )
+            rec.gps?.append(fix)
+            val completed = rec.lapDetector?.observe((fix.elapsedNs - rec.startElapsedNs) / 1e9,
+                fix.lat, fix.lon, fix.speedMps?.toDouble() ?: Double.NaN,
+                fix.hAccM?.toDouble(), fix.speedAccMps?.toDouble())
+            if (completed == true && !rec.stopping &&
+                getSharedPreferences("bladingtag", MODE_PRIVATE).getBoolean(PREF_LAP_VIBRATION, false)) {
+                getSystemService(VibratorManager::class.java)?.defaultVibrator?.vibrate(
+                    VibrationEffect.createOneShot(160, VibrationEffect.DEFAULT_AMPLITUDE),
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION))
+            }
         }
         locationListener = l
         lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, l, Looper.getMainLooper())
@@ -629,6 +643,7 @@ class RecorderService : Service(), TagLink.Listener {
         private const val NOTIFICATION_ID = 1
         private const val TICK_MS = 5_000L
         private const val LIVE_TICK_MS = 1_000L
+        internal const val PREF_LAP_VIBRATION = "vibrate_on_lap"
         private const val SCAN_RESTART_MS = 20 * 60_000L
         private const val SCAN_RETRY_MS = 10_000L
         const val ACTION_START = "app.bladingtag.START"

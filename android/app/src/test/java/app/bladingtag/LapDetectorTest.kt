@@ -1,12 +1,16 @@
 package app.bladingtag
 
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 class LapDetectorTest {
+    @get:Rule val folder = TemporaryFolder()
     private val detector = LapDetector()
     private val alerts = mutableListOf<Int>()
     private var distance = 0.0
@@ -77,5 +81,33 @@ class LapDetectorTest {
         assertNotNull(LapDetector.forActivity(ActivityKind.WALKING))
         assertNull(LapDetector.forActivity(ActivityKind.CYCLING))
         assertNull(LapDetector.forActivity(ActivityKind.UNKNOWN))
+    }
+
+    @Test fun savedLapsMatchLiveAndWeightOnlyFreshHeartRateWithContact() {
+        val dir = folder.newFolder()
+        val gps = GpsLog(File(dir, "gps.csv"))
+        val startNs = 100_000_000_000L
+        repeat(161) { i ->
+            val angle = 2 * PI * i / 80
+            val radius = 240 / (2 * PI * 111320)
+            val lat = radius * sin(angle)
+            val lon = radius * cos(angle)
+            detector.observe(i.toDouble(), lat, lon, 3.0, 4.0, null)
+            gps.append(GpsLog.Fix(startNs + i * 1_000_000_000L, 0, lat, lon, null, 3f, null, 4f, null))
+        }
+        gps.close()
+        File(dir, "heartrate.csv").writeText("""
+            elapsed_ns,bpm,contact_supported,contact_detected
+            178000000000,120,true,true
+            181000000000,180,true,false
+            195000000000,150,true,true
+        """.trimIndent())
+        val json = SessionJson(startNs, startNs + 161_000_000_000L, emptyList(), "", ActivityKind.WALKING)
+        val saved = RecordedSession(Sessions.Summary(dir, json, 161L, 0L, emptySet(), 161, 480.0, true))
+        assertEquals(2, saved.laps.size)
+        assertEquals(detector.laps, saved.laps.map { it.lap })
+        assertEquals(120.0, saved.laps[0].bpm!!, 0.01)
+        assertEquals(145.0, saved.laps[1].bpm!!, 0.01)
+        assertEquals(6.0 / 80, saved.laps[1].hrCoverage, 1e-5)
     }
 }

@@ -413,6 +413,7 @@ class MainActivity : Activity() {
         navigationTabs.check(tabs.entries.first { it.value.name == savedPage }.key.id)
         recordingPages.visibility = View.GONE
         shell.addView(recordingPages, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        recordingPages.updateLaps(RecorderService.current)
         recordingPages.displayedChild = savedInstanceState?.getInt("recording_page") ?: 0
         // targetSdk 35+ draws edge to edge; keep content out of the bars.
         shell.setOnApplyWindowInsetsListener { v, insets ->
@@ -599,6 +600,7 @@ class MainActivity : Activity() {
         appTitle.visibility = navigationTabs.visibility
         homeScroll.visibility = if (rec == null && page == Page.HOME) View.VISIBLE else View.GONE
         recordingPages.visibility = if (recordingVisible) View.VISIBLE else View.GONE
+        recordingPages.updateLaps(rec)
         if (rec == null) {
             recordingPages.displayedChild = 0
             livePanel.clearRouteMap()

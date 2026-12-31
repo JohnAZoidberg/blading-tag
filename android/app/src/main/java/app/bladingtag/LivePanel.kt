@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.TableLayout
 import android.widget.TableRow
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /** Recording details, including session totals and live plots. */
 class LivePanel(context: Context, private val summary: LiveStats? = null) : LinearLayout(context) {
@@ -219,6 +220,7 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
                 })
             }
         }
+        if (data.laps.isNotEmpty()) showLaps(data.laps)
         scopeBox.addView(RecordedTimeline(context, data))
 
         for ((name, trace) in data.motion) {
@@ -241,6 +243,46 @@ class LivePanel(context: Context, private val summary: LiveStats? = null) : Line
             plot.setOnClickListener { accel = !accel; updateAxes() }
             scopeBox.addView(plot, LayoutParams(LayoutParams.MATCH_PARENT, dp(120)).apply { topMargin = dp(12) })
         }
+    }
+
+    private fun showLaps(rows: List<RecordedSession.LapRow>) {
+        scopeBox.addView(TextView(context).apply {
+            text = "Automatic laps · ${rows.size}"
+            isAccessibilityHeading = true
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = 18f
+            setPadding(0, dp(16), 0, dp(6))
+        })
+        val table = TableLayout(context).apply { isStretchAllColumns = true }
+        fun row(vararg cells: String, header: Boolean = false) {
+            val line = TableRow(context)
+            if (table.childCount % 2 == 0) line.setBackgroundColor(context.getColor(R.color.panel))
+            for ((index, cell) in cells.withIndex()) line.addView(TextView(context).apply {
+                text = cell
+                textSize = 15f
+                fontFeatureSettings = "tnum"
+                gravity = if (index == 0) Gravity.START else Gravity.END
+                if (header) typeface = Typeface.DEFAULT_BOLD
+                if (header || index == 0) setTextColor(context.getColor(R.color.accent))
+                setPadding(dp(3), dp(7), dp(3), dp(7))
+            })
+            table.addView(line)
+        }
+        row("Lap", "Time", "m", "min/km", "bpm", header = true)
+        for ((index, r) in rows.withIndex()) {
+            val lap = r.lap
+            val hr = r.bpm?.let { it.roundToInt().toString() + if (r.hrCoverage < 0.5) "*" else "" } ?: "—"
+            row((index + 1).toString(), clock(lap.seconds.roundToInt().toFloat()), lap.metres.roundToInt().toString(),
+                clock((lap.seconds * 1000 / lap.metres).roundToInt().toFloat()), hr)
+        }
+        scopeBox.addView(table)
+        scopeBox.addView(TextView(context).apply {
+            val mean = (rows.sumOf { it.lap.metres } / rows.size).roundToInt()
+            text = "Average $mean m per lap. Times include pauses." +
+                if (rows.any { it.bpm != null && it.hrCoverage < 0.5 }) "\n* Heart rate available for less than half the lap." else ""
+            setTextColor(context.getColor(R.color.muted))
+            setPadding(0, dp(6), 0, dp(6))
+        })
     }
 
     private fun stat(caption: String, unit: String) = StatRow(caption, unit).also { stats.addView(it) }

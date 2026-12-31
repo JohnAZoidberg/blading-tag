@@ -7,6 +7,8 @@ import java.nio.ByteOrder
 internal class RecordedSession(summary: Sessions.Summary) {
     class Trace(val t: FloatArray, val channels: Array<FloatArray>)
     data class Point(val lat: Double, val lon: Double)
+    data class LapRow(val lap: LapDetector.Lap, val bpm: Double?, val hrCoverage: Double)
+    val laps: List<LapRow>
     private class Samples(private val count: Int) {
         private var times = FloatArray(1024)
         private var values = Array(count) { FloatArray(times.size) }
@@ -68,17 +70,20 @@ internal class RecordedSession(summary: Sessions.Summary) {
         }.minOrNull() ?: 0L
         fun seconds(ns: Long) = (ns - origin) / 1e9f
         val gpsSamples = Samples(2)
+        val detector = summary.json?.activity?.let { LapDetector.forActivity(it) }
         if (gpsFile.isFile) gpsFile.useLines { lines ->
             for (line in lines.drop(1)) {
-                val f = line.split(',', limit = 7)
+                val f = line.split(',', limit = 10)
                 val ns = f[0].toLongOrNull() ?: continue
                 val lat = f.getOrNull(2)?.toDoubleOrNull()
                 val lon = f.getOrNull(3)?.toDoubleOrNull()
                 if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
                     route.add(Point(lat, lon))
                 }
-                val speed = f.getOrNull(5)?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0 }?.times(3.6f)
-                    ?: Float.NaN
+                val mps = f.getOrNull(5)?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: Float.NaN
+                detector?.observe((ns - origin) / 1e9, lat ?: Double.NaN, lon ?: Double.NaN, mps.toDouble(),
+                    f.getOrNull(7)?.toFloatOrNull()?.toDouble(), f.getOrNull(8)?.toFloatOrNull()?.toDouble())
+                val speed = mps * 3.6f
                 val altitude = f.getOrNull(4)?.toFloatOrNull()?.takeIf { it.isFinite() } ?: Float.NaN
                 totals.observeSpeed(speed)
                 totals.elevation.observe(altitude)
@@ -104,6 +109,7 @@ internal class RecordedSession(summary: Sessions.Summary) {
             return hrSamples.trace()
         }
         heartRate = readHeart(hrFile, true)
+        laps = detector?.laps.orEmpty().map { lapRow(it, heartRate) }
         secondHeartRate = readHeart(secondFile, false)
         fun readCycling(file: File, withCrank: Boolean): Trace {
             val cyclingSamples = Samples(2)
@@ -205,6 +211,24 @@ internal class RecordedSession(summary: Sessions.Summary) {
             secondHeartRate.t.lastOrNull() ?: 0f,
             motion.maxOfOrNull { it.second.t.lastOrNull() ?: 0f } ?: 0f)
         duration = summary.json?.endElapsedNs?.let(::seconds)?.coerceAtLeast(0f) ?: end
+    }
+
+    /** Time-weight primary HR inside the lap, holding each valid sample for at most five seconds. */
+    private fun lapRow(lap: LapDetector.Lap, hr: Trace): LapRow {
+        var weighted = 0.0
+        var covered = 0.0
+        val first = hr.t.binarySearch(lap.startS.toFloat()).let { if (it >= 0) it else maxOf(0, -it - 2) }
+        for (i in first until hr.t.size) {
+            val t = hr.t[i].toDouble()
+            if (t >= lap.endS) break
+            val bpm = hr.channels[0][i]
+            if (!bpm.isFinite()) continue
+            val next = hr.t.getOrNull(i + 1)?.toDouble() ?: lap.endS
+            val dt = (minOf(lap.endS, next, t + 5) - maxOf(lap.startS, t)).coerceAtLeast(0.0)
+            weighted += dt * bpm
+            covered += dt
+        }
+        return LapRow(lap, if (covered > 0) weighted / covered else null, covered / lap.seconds)
     }
 
     private fun records(file: File, read: (Long, Int, ByteArray) -> Boolean) {

@@ -65,7 +65,9 @@ locked phone can use the full app, including session history and settings.
    Other sensors appear below the speed readings.
    The notification shows rate, speed and distance too.
    See [Live push rate](#live-push-rate).
-4. Swipe left once for a large local clock and elapsed time in hours and
+4. Swipe left for the [automatic lap page](#automatic-laps) when the hint
+   says **Swipe left for laps**. Otherwise the next page is the clock.
+   The clock page shows a large local clock and elapsed time in hours and
    minutes (e.g. `1:25 hrs`). Current elevation appears only when a fresh GPS fix
    includes altitude. Swipe left again for details. Swipe right to go back
    one page at a time.
@@ -149,10 +151,34 @@ app. The first successful import adds profiles by name, keeping any existing
 saved profiles and selections. Later starts ignore this file, so deleted
 profiles stay deleted.
 
+### Automatic laps
+
+Record **Walking** (including runs) or **Skating** with GPS. No tag, heart
+monitor or track setup is required. After two similar complete loops in the
+same direction, the app counts both and adds a page between the main readings
+and clock. Swipe left once from the main readings for completed laps, the
+current timer, previous and average lap times and average lap distance.
+**Settings → Vibrate on automatic laps** is off by default. When enabled,
+the phone requests one short vibration at confirmation and one per lap after
+that, subject to Android vibration settings.
+
+Open **Sessions → View → Stats** to see **Automatic laps** above the timeline,
+including time, distance, pace and mean primary heart rate. A dash means no
+heart rate was available and an asterisk marks less than 50% coverage.
+The app replays GPS fixes when opening a recording, so older sessions work too.
+
+The app looks for repeated circuits of 100 m to 5 km. It compares paths at
+equal fractions of distance, so cooldown laps can be slower. Times include
+pauses. GPS speed supplies distance as usual, including partial laps in the
+session total. The inferred crossing line can differ from the marked start or
+the laptop report's choice. Poor fixes or gaps over five seconds interrupt
+detection. Completed laps remain and the current timer shows a dash until
+the app recognizes a circuit again. **Save and start new** resets the count.
+
 ### Live route map
 
-While recording with GPS enabled, swipe left twice from the live summary to see the
-route in the recording details after the first GPS fix. The map adds fixes as
+While recording with GPS enabled, swipe left to the details page to see the
+route after the first GPS fix. The map adds fixes as
 they arrive. Pan or zoom on the map, and swipe right outside it to return to the
 clock. If street tiles are unavailable, the app shows an offline route plot.
 
@@ -224,6 +250,7 @@ the computer, `make pull` overwrites it.
 | `SessionFiles.kt` | `tag-*.bin`, `gps.csv` and `session.json` writers |
 | `TagLink.kt` | Base for one tag in a recording: logs payloads verbatim, keeps live counters (gaps, measured rate) |
 | `LiveSignal.kt` | The last 30 s of a tag's motion at 50 Hz, push rate by autocorrelation, the per-second trend |
+| `LapDetector.kt` | Automatic GPS circuits for live recording and saved-session replay |
 | `LivePanel.kt` | Recording details: session highs, elevation totals, trend charts and motion plots |
 | `PlotView.kt` | Small Canvas line chart used by the live panel |
 | `GattTag.kt` | The real tag over BLE: connection setup, GATT operation queue, START/STOP, reconnects |
@@ -335,7 +362,7 @@ Set up the [sharing service](../web/NIXOS.md) first. Enter its HTTPS
 origin and creation key in the app when creating your first link. The
 app remembers them in private preferences. Keep the creation key private.
 
-1. Record with GPS enabled. Swipe left twice to the details page and tap
+1. Record with GPS enabled. Swipe left to the details page and tap
    **Share live location**. GPS position, speed and altitude are included
    when available. Choose heart rate and tag cadence separately if enabled.
 2. Tap **Create link**. This starts uploading new fixes immediately.

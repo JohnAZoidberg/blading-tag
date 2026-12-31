@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
@@ -119,6 +120,17 @@ internal class GearSettings(
         content.addView(TextView(context).apply {
             text = "Tap a profile to edit or delete it. Saved sessions keep their original settings."
             setPadding(0, dp(12), 0, 0)
+        })
+        content.addView(Switch(context).apply {
+            text = "Vibrate on automatic laps"
+            minHeight = dp(56)
+            isChecked = prefs.getBoolean(RecorderService.PREF_LAP_VIBRATION, false)
+            setOnCheckedChangeListener { _, on ->
+                prefs.edit().putBoolean(RecorderService.PREF_LAP_VIBRATION, on).apply()
+            }
+        })
+        content.addView(TextView(context).apply {
+            text = "Walking and Skating with GPS. One pulse when two laps are confirmed, then one per lap."
         })
     }
 

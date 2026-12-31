@@ -48,6 +48,8 @@ has joined; if it shows yellow blips instead, the phone hasn't. See
 5. **Look at the results:** open **Sessions** and tap **View**. Scroll through
    the stats, pinch the timeline to zoom, and drag it to move through time.
    The timeline overlays heart rate, speed, cadence, and elevation when available.
+   On repeated Walking or Skating circuits with GPS, [automatic laps](android/README.md#automatic-laps)
+   appear in Stats and on a live swipe page after two complete laps.
    Use the checkboxes below the timeline to hide or show each metric and its scale.
    Sessions with GPS fixes also have a **Map** tab for the recorded route.
    The street map uses OpenStreetMap tiles when available. The route remains
