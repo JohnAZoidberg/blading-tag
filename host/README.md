@@ -22,6 +22,12 @@ source .venv/bin/activate
 `[all]` adds bleak (BLE) and matplotlib (plots). Analysis alone only needs
 numpy, scipy and pandas. Use `.[dev]` to also get pytest.
 
+## Local activity map
+
+From the repository root, run `host/.venv/bin/python -m bladetag.web --import sessions`
+and open the [Map tab](http://127.0.0.1:8765/#map) to view all imported routes
+or filter by activity. See [the library guide](WEB.md#activity-map) for details.
+
 ## Recording
 
 ```sh

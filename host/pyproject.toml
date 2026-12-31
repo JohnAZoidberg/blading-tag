@@ -27,7 +27,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-bladetag = ["*.html", "vendor/*.js", "vendor/*.txt"]
+bladetag = ["*.html", "web_map.js", "web_map.css", "vendor/*.css", "vendor/*.js", "vendor/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

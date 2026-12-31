@@ -54,7 +54,17 @@ def test_http_upload_and_origin_guard(tmp_path):
     thread.start()
     base = f'http://127.0.0.1:{server.server_port}'
     try:
-        assert b'Recording library' in urlopen(base).read()
+        page = urlopen(base).read()
+        assert b'Recording library' in page and b'href="#map"' in page
+        for stem in ('leaflet', 'web_map'):
+            for ext, mime in (('js', 'text/javascript'), ('css', 'text/css')):
+                path = f'/{stem}.{ext}'
+                assert path.encode() in page
+                asset = urlopen(base + path)
+                assert asset.headers.get_content_type() == mime
+                assert asset.read()
+        with pytest.raises(HTTPError):
+            urlopen(base + '/web.py')
         data = recording(tmp_path).read_bytes()
         request = Request(base + '/api/upload', data=data,
                           headers={'Content-Type': 'application/zip'})

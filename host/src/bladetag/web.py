@@ -170,6 +170,15 @@ def offline_skating(page):
     return page.replace('</head>', '<!-- Three.js license\n' + license_text + '\n-->\n</head>')
 
 
+WEB_ASSETS = {
+    '/': ('web.html', 'text/html'),
+    '/web_map.js': ('web_map.js', 'text/javascript'),
+    '/web_map.css': ('web_map.css', 'text/css'),
+    '/leaflet.js': ('vendor/leaflet.js', 'text/javascript'),
+    '/leaflet.css': ('vendor/leaflet.css', 'text/css'),
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def respond(self, status, data, mime='application/json', download=False):
         if not isinstance(data, bytes):
@@ -192,8 +201,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return self.respond(403, {'error': 'Use the localhost address'})
         path = urlsplit(self.path).path
-        if path == '/':
-            return self.respond(200, resources.files('bladetag').joinpath('web.html').read_bytes(), 'text/html; charset=utf-8')
+        if path in WEB_ASSETS:
+            filename, mime = WEB_ASSETS[path]
+            data = resources.files('bladetag').joinpath(filename).read_bytes()
+            return self.respond(200, data, mime + '; charset=utf-8')
         if path == '/api/library':
             return self.respond(200, self.server.library.snapshot())
         parts = path.strip('/').split('/')
