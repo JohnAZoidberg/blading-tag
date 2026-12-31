@@ -3,6 +3,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Local build prompt, also visible when the launcher applies a monochrome theme. -->
+    <path
+        android:fillColor="@color/launcher_local_mark"
+        android:pathData="M62,34 L64.5,31.5 L72,39 L64.5,46.5 L62,44 L67,39 Z
+            M71,43 H80 V46.5 H71 Z" />
     <!-- Cuff and shell with a circular tag cutout. -->
     <path
         android:fillColor="#F6F8EE"

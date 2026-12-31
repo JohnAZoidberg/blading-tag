@@ -31,6 +31,11 @@ android {
         buildConfig = true
     }
 
+    // GitHub signs the APK after assembly. Local release builds still get the local icon.
+    if (providers.gradleProperty("githubRelease").orNull == "true") {
+        sourceSets["release"].res.srcDir("src/githubRelease/res")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

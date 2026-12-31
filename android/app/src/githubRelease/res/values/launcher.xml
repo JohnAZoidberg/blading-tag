@@ -1,0 +1,4 @@
+<resources>
+    <color name="launcher_background">#112522</color>
+    <color name="launcher_local_mark">@android:color/transparent</color>
+</resources>

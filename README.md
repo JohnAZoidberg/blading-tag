@@ -68,6 +68,10 @@ several rides per page), use `bladetag ride-map SESSION... -o sessions/rides.htm
 
 ## Android updates
 
+GitHub releases and experimental main builds have a dark green launcher icon.
+Local builds have a purple background and a small `>_` above the skate.
+The mark also distinguishes local builds when Android themes the icons.
+
 Open **Info** to see the installed build time and Git commit. **Hardware support**
 shows whether Android reports Bluetooth LE and GPS hardware, even when
 Bluetooth or location is turned off. Download the

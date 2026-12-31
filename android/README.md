@@ -189,6 +189,11 @@ be tested without hardware.
 Needs the Android SDK (platform 36) in `~/Android/Sdk`, and any JDK 17+.
 Gradle downloads a compiler toolchain if needed.
 
+Local debug and release builds show a purple launcher icon with a `>_` mark.
+The GitHub workflow passes `-PgithubRelease=true` to use the dark green icon
+for both published channels. This is a visual cue only. Signing happens after
+the APK is built.
+
 ```sh
 make test     # unit tests: PROTOCOL.md hex vectors, .bin/.json writers
 make flash    # build, install and launch on the phone
